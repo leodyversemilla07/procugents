@@ -1,9 +1,0 @@
-# Ty config for ProcuGents
-
-[environment]
-python-version = "3.11"
-
-[rules]
-invalid-return-type = "ignore"
-invalid-argument-type = "ignore"
-unresolved-attribute = "ignore"

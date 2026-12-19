@@ -1,0 +1,87 @@
+{
+  "name": "ProCuGents",
+  "description": "Multi-agent procurement anomaly detector for the Philippine government, grounded in RA 12009 (Sec 26), RA 12009 IRR, RA 9184 IRR, and COA 2023-004.",
+  "version": "1.0.0",
+  "supported_interfaces": [
+    {
+      "url": "http://localhost:8000/a2a/jsonrpc",
+      "protocol_binding": "JSONRPC",
+      "protocol_version": "1.0"
+    },
+    {
+      "url": "http://localhost:8000/a2a",
+      "protocol_binding": "HTTP+JSON",
+      "protocol_version": "1.0"
+    }
+  ],
+  "provider": {
+    "organization": "ProCuGents",
+    "url": "https://github.com/leodyversemilla07/procugents"
+  },
+  "capabilities": {
+    "streaming": true,
+    "push_notifications": false,
+    "extended_agent_card": true
+  },
+  "default_input_modes": [
+    "text/plain",
+    "application/json"
+  ],
+  "default_output_modes": [
+    "application/json",
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "legal_compliance_check",
+      "name": "Legal Compliance Check (RA 12009)",
+      "description": "Verify procurement amount and modality meet RA 12009 Sec 26 SVP threshold and PhilGEPS posting requirements.",
+      "tags": [
+        "legal",
+        "ra-12009",
+        "compliance"
+      ]
+    },
+    {
+      "id": "price_anomaly_analysis",
+      "name": "Price Anomaly Analysis",
+      "description": "Compare contract price against a market baseline and flag potential inflation per COA Circular 2023-004 Section 4.2.",
+      "tags": [
+        "price",
+        "coa-2023-004",
+        "inflation"
+      ]
+    },
+    {
+      "id": "bidding_integrity_scan",
+      "name": "Bidding Integrity Scan",
+      "description": "Audit bidder metadata for sub-3 bid counts, shared addresses, and HoPE approval gaps per RA 9184 IRR Sec 52.1.",
+      "tags": [
+        "bid",
+        "dummy-bidders",
+        "hope-approval"
+      ]
+    },
+    {
+      "id": "document_compliance_audit",
+      "name": "Document Compliance Audit",
+      "description": "Check mandatory documents (PhilGEPS registration, business permit, bid security, PCAB license) per COA 2023-004 Annex A.",
+      "tags": [
+        "document",
+        "philgeps",
+        "coa-2023-004"
+      ]
+    },
+    {
+      "id": "full_procurement_audit",
+      "name": "Full Five-Agent Procurement Audit",
+      "description": "Run the full LangGraph pipeline: legal -> price -> scrape -> bid -> doc -> LLM -> alert. Emits a COA-style disallowance report when an Illegal/Excessive/Unconscionable flag is raised.",
+      "tags": [
+        "audit",
+        "multi-agent",
+        "ra-12009",
+        "coa-2023-004"
+      ]
+    }
+  ]
+}

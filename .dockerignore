@@ -1,0 +1,10 @@
+**
+!backend/
+!backend/**
+backend/target
+backend/node_modules
+backend/public/build
+backend/public/hot
+backend/.env*
+backend/test-results
+backend/storage/logs/*

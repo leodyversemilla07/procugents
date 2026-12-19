@@ -1,36 +1,24 @@
-# RedFlag Agents PH - Production Dockerfile
-FROM python:3.11-slim
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    postgresql-client \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install uv for fast package management
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-
-# Set working directory
+FROM node:24-bookworm-slim AS ui
 WORKDIR /app
+COPY backend/package*.json ./
+RUN npm ci
+COPY backend/ ./
+RUN npm run types:check && npm run build
 
-# Copy pyproject first for caching
-COPY pyproject.toml uv.lock ./
-RUN uv pip install --system -r uv.lock
+FROM rust:1.100-bookworm AS server
+RUN apt-get update && apt-get install -y --no-install-recommends cmake pkg-config && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY backend/ ./
+RUN cargo build --release --locked
 
-# Copy application code
-COPY . .
-
-# Create .env from variables (runtime)
-RUN echo '# Runtime env vars' > .env
-
-# Expose ports
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=server /app/target/release/procugents /usr/local/bin/procugents
+COPY --from=ui /app/public public
+COPY backend/resources/views resources/views
+RUN mkdir -p storage/logs storage/app && chown -R 10001 storage && chmod -R a+rX public resources
+USER 10001
+ENV LISTEN_ADDR=0.0.0.0:8000
 EXPOSE 8000
-
-# Environment variables
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app
-
-# Run migrations and start API server.
-# Use `-m` so `src/` resolves as a package regardless of WORKDIR layout;
-# `python api/main.py` would 404 because the file lives at /app/src/api/.
-CMD ["python", "-m", "src.api.main"]
+CMD ["sh","-c","procugents migrate --force && exec procugents"]
