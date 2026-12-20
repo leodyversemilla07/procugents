@@ -4,6 +4,7 @@ use axum::{
     extract::Path,
     response::{IntoResponse, Response},
 };
+use laravel::Application;
 use serde_json::{Value as V, json};
 use std::{
     collections::VecDeque,
@@ -248,7 +249,9 @@ pub fn routes(r: &mut laravel::prelude::Router) {
     r.get("/docs", async || include_str!("../API.md"));
 }
 
-pub async fn stdio(app: laravel::Application) -> std::io::Result<()> {
+/// Serve MCP JSON-RPC over standard input and output.
+#[laravel::console::command("mcp:stdio", long_running)]
+pub async fn stdio(app: &Application) -> laravel::Result<()> {
     use tokio::io::{AsyncBufReadExt, BufReader};
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Some(line) = lines.next_line().await? {

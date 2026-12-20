@@ -33,7 +33,7 @@ target/debug/procugents
 
 Open [the dashboard](http://localhost:8000). The initial scan uses six sample notices and saves demo analyses and alerts. Use a separate database for demos.
 
-For development, use `npm run dev` after migration to start Vite and the Rust process. The executable needs `public/build` and `resources/views` relative to its working directory. Set `LISTEN_ADDR` to change the default bind address of 127.0.0.1:8000.
+For development, use `npm run dev` after migration to start Vite and the Rust process. The executable needs `public/build` and `resources/views` relative to its working directory. Use Laravel’s `SERVER_HOST` and `SERVER_PORT` settings to change the default bind address of 127.0.0.1:8000.
 
 ## Upgrading from the Python and Next.js version
 

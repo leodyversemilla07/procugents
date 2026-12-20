@@ -16,6 +16,17 @@ async function api(path, body, method = body ? 'POST' : 'GET', status = 200) {
     assert.equal(res.status, status, path + ' ' + text.slice(0, 500));
     return text ? JSON.parse(text) : null;
 }
+const health = await fetch(base + '/api/health');
+assert.equal(health.status, 200);
+assert.deepEqual(await health.json(), { status: 'ok' });
+
+if (process.env.API_KEY) {
+    const denied = await fetch(base + '/api/stats', { headers: { Accept: 'application/json' } });
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get('www-authenticate') ?? '', /^Basic /);
+    assert.deepEqual(await denied.json(), { detail: 'Missing or invalid API key' });
+}
+
 const id = randomUUID();
 const input = {
     contract_id: id,
