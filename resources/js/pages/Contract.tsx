@@ -107,6 +107,56 @@ function keyValue(_label: string, value: unknown): string {
     return JSON.stringify(value) ?? '—';
 }
 
+function SvpFindings({ findings }: { findings: ContractDetail['legal_findings'] }) {
+    if (!findings || Object.keys(findings).length === 0) {
+        return <p className="text-sm text-muted-foreground">No SVP screening result is available.</p>;
+    }
+
+    const over = findings.status === 'above_general_ceiling';
+    const assessed = over || findings.status === 'within_general_ceiling';
+    let title = 'Not assessed';
+    if (over) title = 'Above the general SVP ceiling';
+    else if (assessed) title = 'Within the general SVP ceiling';
+    else if (findings.status === 'not_applicable') title = 'Not applicable';
+    else if (!findings.status) title = 'Historical screening result';
+
+    return (
+        <div className="space-y-4">
+            <Alert variant={over ? 'destructive' : 'default'}>
+                {over && <AlertTriangle className="h-4 w-4" />}
+                <AlertTitle>{title}</AlertTitle>
+                <AlertDescription>
+                    {typeof findings.reason === 'string'
+                        ? findings.reason
+                        : 'This result predates mode-aware SVP screening. Re-analyze with the applicable law and approved budget before relying on it.'}
+                </AlertDescription>
+            </Alert>
+            {assessed && (
+                <dl className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <dt className="text-muted-foreground">Approved budget</dt>
+                        <dd className="font-medium">
+                            PHP {Number(findings.abc_amount).toLocaleString('en-PH', { maximumFractionDigits: 2 })}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">General ceiling</dt>
+                        <dd className="font-medium">PHP {Number(findings.threshold).toLocaleString('en-PH')}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">PhilGEPS RFQ/RFP posting required</dt>
+                        <dd className="font-medium">{keyValue('', findings.philgeps_posting_required)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Rule</dt>
+                        <dd className="font-medium">{keyValue('', findings.law)}</dd>
+                    </div>
+                </dl>
+            )}
+        </div>
+    );
+}
+
 export default function ContractDetailPage({ id }: { id: string }) {
     const [contract, setContract] = useState<ContractDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -303,57 +353,8 @@ export default function ContractDetailPage({ id }: { id: string }) {
             {/* Agent findings — flat, no tabs */}
             <h2 className="text-lg font-semibold">Agent Findings</h2>
 
-            {/* Legal */}
-            <SectionCard title="Legal (RA 12009)" icon={<FileText className="h-4 w-4" />}>
-                {contract.legal_findings && Object.keys(contract.legal_findings).length > 0 ? (
-                    <div className="space-y-4">
-                        {contract.legal_findings.threshold_compliant === false ? (
-                            <Alert variant="destructive">
-                                <XCircle className="h-4 w-4" />
-                                <AlertTitle>Violations Detected</AlertTitle>
-                                <AlertDescription>
-                                    {Array.isArray(contract.legal_findings.violations)
-                                        ? contract.legal_findings.violations.join(', ')
-                                        : 'SVP threshold exceeded'}
-                                </AlertDescription>
-                            </Alert>
-                        ) : (
-                            <Alert className="bg-green-500/10 border-green-500/20">
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
-                                <AlertTitle className="text-green-500">Compliant</AlertTitle>
-                                <AlertDescription>
-                                    {typeof contract.legal_findings.required_process === 'string'
-                                        ? contract.legal_findings.required_process
-                                        : ''}
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                            <div>
-                                <span className="text-muted-foreground">Threshold Compliant</span>
-                                <p className="font-medium">
-                                    {keyValue('', contract.legal_findings.threshold_compliant)}
-                                </p>
-                            </div>
-                            <div>
-                                <span className="text-muted-foreground">Required Process</span>
-                                <p className="font-medium">{keyValue('', contract.legal_findings.required_process)}</p>
-                            </div>
-                            <div>
-                                <span className="text-muted-foreground">SVP Threshold</span>
-                                <p className="font-medium">
-                                    PHP {Number(contract.legal_findings.threshold ?? 0).toLocaleString()}
-                                </p>
-                            </div>
-                            <div>
-                                <span className="text-muted-foreground">Law</span>
-                                <p className="font-medium">{keyValue('', contract.legal_findings.law)}</p>
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <p className="text-sm text-muted-foreground">Legal check not completed or data unavailable.</p>
-                )}
+            <SectionCard title="Small Value Procurement screening" icon={<FileText className="h-4 w-4" />}>
+                <SvpFindings findings={contract.legal_findings} />
             </SectionCard>
 
             {/* Price */}

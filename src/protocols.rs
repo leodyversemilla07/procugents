@@ -26,10 +26,12 @@ pub(crate) async fn skill(name: &str, mut p: V) -> Result<V, i32> {
     let amount = p["contract_amount"].as_f64().unwrap_or(0.);
     match name {
         "legal_check" | "quick_legal_check" | "legal_compliance_check" => {
-            let l = rules::legal(amount);
-            Ok(
-                json!({"compliant":l["threshold_compliant"],"required":l["required_process"],"threshold":rules::SVP}),
-            )
+            let procurement: rules::ProcurementContext =
+                serde_json::from_value(p).map_err(|_| -32602)?;
+            let mut findings = procurement.legal();
+            findings["compliant"] = findings["threshold_compliant"].clone();
+            findings["required"] = findings["required_process"].clone();
+            Ok(findings)
         }
         "price_check" | "quick_price_check" | "price_anomaly_analysis" => {
             Ok(rules::price(amount, p["market_price"].as_f64(), "provided"))

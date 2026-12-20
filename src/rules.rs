@@ -1,8 +1,13 @@
+use laravel::numeric::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as V, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const SVP: f64 = 1_000_000.;
+const LEGACY_DOCUMENT_AMOUNT: f64 = 1_000_000.;
+pub const NGPA_SVP_GENERAL_CEILING: i64 = 2_000_000;
+pub const NGPA_SVP_POSTING_THRESHOLD: i64 = 200_000;
+const NGPA_SVP_CITATION: &str = "RA 12009 IRR Sec 34.1";
+
 #[derive(Default, Deserialize, Serialize)]
 pub struct Contract {
     pub contract_id: String,
@@ -14,8 +19,8 @@ pub struct Contract {
     pub source: String,
     #[serde(default)]
     pub svp_category: String,
-    #[serde(default)]
-    pub procurement_type: String,
+    #[serde(flatten)]
+    pub procurement: ProcurementContext,
     #[serde(default)]
     pub bidders: Vec<V>,
     #[serde(default)]
@@ -23,17 +28,82 @@ pub struct Contract {
     pub market_price: Option<f64>,
 }
 
-pub fn legal(amount: f64) -> V {
-    let over = amount > SVP;
-    let mut violations = vec![];
-    if over {
-        violations.extend([
-            "Amount exceeds SVP threshold (PHP 1,000,000)",
-            "Requires competitive bidding (amount > PHP 1,000,000)",
-        ]);
+#[derive(Default, Deserialize, Serialize)]
+pub struct ProcurementContext {
+    #[serde(default)]
+    pub procurement_type: String,
+    pub procurement_law: Option<String>,
+    pub abc_amount: Option<Decimal>,
+}
+
+impl ProcurementContext {
+    fn mode(&self) -> String {
+        let normalized = self
+            .procurement_type
+            .split(|c: char| c.is_whitespace() || matches!(c, '_' | '-'))
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("_")
+            .to_ascii_lowercase();
+        match normalized.as_str() {
+            "small_value_procurement" => "svp".into(),
+            "competitive_bidding" => "public_bidding".into(),
+            _ => normalized,
+        }
     }
-    json!({"threshold_compliant":!over,"threshold":SVP,"required_process":if over{"competitive bidding"}else{"small value procurement"},
- "philgeps_posting_required":amount>50000.,"violations":violations,"law":"RA 12009 (2024)"})
+
+    pub fn legal(&self) -> V {
+        let mode = self.mode();
+        let applicable = self.procurement_law.as_deref() == Some("ra_12009");
+        let budget = self
+            .abc_amount
+            .as_ref()
+            .filter(|abc| *abc > &Decimal::from(0));
+        let (status, reason) = match (mode.as_str(), applicable, budget) {
+            ("svp", true, Some(abc)) => {
+                let over = abc > &Decimal::from(NGPA_SVP_GENERAL_CEILING);
+                let reason = if over {
+                    "Approved budget exceeds the general SVP ceiling of PHP 2,000,000."
+                } else {
+                    "Approved budget is within the general ceiling. Lower LGU ceilings may apply."
+                };
+                return json!({
+                    "status": if over { "above_general_ceiling" } else { "within_general_ceiling" },
+                    "reason": reason, "threshold_compliant": !over, "threshold": NGPA_SVP_GENERAL_CEILING,
+                    "required_process": V::Null, "abc_amount": abc,
+                    "philgeps_posting_required": abc > &Decimal::from(NGPA_SVP_POSTING_THRESHOLD),
+                    "violations": if over { vec![reason] } else { vec![] }, "law": NGPA_SVP_CITATION,
+                });
+            }
+            ("svp", false, _) => (
+                "not_assessed",
+                "The applicable procurement law was not established as RA 12009.",
+            ),
+            ("svp", true, None) => (
+                "not_assessed",
+                "The approved budget for the contract (ABC) is missing or invalid.",
+            ),
+            (
+                "public_bidding"
+                | "shopping"
+                | "negotiated"
+                | "negotiated_procurement"
+                | "direct_contracting",
+                _,
+                _,
+            ) => (
+                "not_applicable",
+                "The reported procurement method is not Small Value Procurement.",
+            ),
+            _ => (
+                "not_assessed",
+                "The procurement method is missing or not recognized for this check.",
+            ),
+        };
+        json!({"status": status, "reason": reason, "threshold_compliant": V::Null, "threshold": V::Null,
+            "required_process": V::Null, "abc_amount": budget, "philgeps_posting_required": V::Null,
+            "violations": [], "law": V::Null})
+    }
 }
 pub fn price(amount: f64, baseline: Option<f64>, source: &str) -> V {
     let baseline = baseline.filter(|x| *x > 0.);
@@ -92,10 +162,8 @@ fn bidder_checks(c: &Contract, mode: &str) -> (Vec<V>, Vec<V>) {
         f["bidder_count"] = json!(count);
         bid.push(f);
     }
-    if matches!(
-        mode,
-        "svp" | "shopping" | "negotiated" | "direct_contracting"
-    ) && c.contract_amount > SVP
+    if matches!(mode, "shopping" | "negotiated" | "direct_contracting")
+        && c.contract_amount > LEGACY_DOCUMENT_AMOUNT
         && !c.hope_approval_proof
     {
         let f = flag(
@@ -170,7 +238,7 @@ fn bidder_checks(c: &Contract, mode: &str) -> (Vec<V>, Vec<V>) {
                 3,
             ),
             (
-                open && c.contract_amount > SVP && docs["bid_security"] != true,
+                open && c.contract_amount > LEGACY_DOCUMENT_AMOUNT && docs["bid_security"] != true,
                 "missing_bid_security",
                 "Bid Security",
                 "RA 12009 IRR Sec 45.1",
@@ -228,19 +296,15 @@ fn bidder_checks(c: &Contract, mode: &str) -> (Vec<V>, Vec<V>) {
 }
 
 pub fn evaluate(c: &Contract, prices: V, llm: V, notice: V) -> V {
-    let mode = if c.procurement_type.is_empty() {
-        "public_bidding"
-    } else {
-        &c.procurement_type
-    };
-    let legal = legal(c.contract_amount);
-    let (bid, doc) = bidder_checks(c, mode);
+    let mode = c.procurement.mode();
+    let legal = c.procurement.legal();
+    let (bid, doc) = bidder_checks(c, &mode);
     let mut flags = vec![];
     for v in legal["violations"].as_array().unwrap() {
         flags.push(flag(
             "legal",
             "svp_over_threshold",
-            "RA 12009 Sec 26",
+            NGPA_SVP_CITATION,
             "I",
             5,
             v.as_str().unwrap(),
@@ -306,8 +370,6 @@ mod tests {
     use super::*;
     #[test]
     fn boundaries() {
-        assert_eq!(legal(SVP)["threshold_compliant"], true);
-        assert_eq!(legal(50000.)["philgeps_posting_required"], false);
         assert_eq!(price(130., Some(100.), "test")["flag"], "normal");
         assert_eq!(
             price(131., Some(100.), "test")["flag"],
@@ -318,7 +380,11 @@ mod tests {
     #[test]
     fn bidders() {
         let c = Contract {
-            contract_amount: SVP + 1.,
+            contract_amount: LEGACY_DOCUMENT_AMOUNT + 1.,
+            procurement: ProcurementContext {
+                procurement_type: "public_bidding".into(),
+                ..Default::default()
+            },
             bidders: vec![
                 json!({"address":"ABC","nfcc":1,"documents":{"business_permit":false}}),
                 json!({"address":" abc "}),
@@ -332,7 +398,6 @@ mod tests {
             "missing_business_permit",
             "missing_bid_security",
             "insufficient_nfcc",
-            "svp_over_threshold",
         ] {
             assert!(
                 result["all_flags"]
@@ -358,9 +423,64 @@ mod regression {
         )
     }
     #[test]
+    fn svp_uses_the_approved_budget_and_inclusive_general_ceiling() {
+        let mut c = Contract {
+            contract_amount: 2_500_000.,
+            procurement: ProcurementContext {
+                procurement_type: " Small Value Procurement ".into(),
+                procurement_law: Some("ra_12009".into()),
+                abc_amount: Some(Decimal::from(2_000_000)),
+            },
+            ..Default::default()
+        };
+        let output = audit(&c);
+        assert_eq!(output["legal_findings"]["status"], "within_general_ceiling");
+        assert_eq!(output["all_flags"], json!([]));
+
+        c.contract_amount = 1_500_000.;
+        c.procurement.abc_amount = Some("2000000.01".parse().unwrap());
+        let output = audit(&c);
+        assert_eq!(output["legal_findings"]["status"], "above_general_ceiling");
+        assert_eq!(output["all_flags"].as_array().unwrap().len(), 1);
+        assert_eq!(output["all_flags"][0]["flag"], "svp_over_threshold");
+    }
+
+    #[test]
+    fn svp_posting_uses_the_approved_budget() {
+        let mut procurement = ProcurementContext {
+            procurement_type: "svp".into(),
+            procurement_law: Some("ra_12009".into()),
+            abc_amount: Some(Decimal::from(200_000)),
+        };
+        assert_eq!(procurement.legal()["philgeps_posting_required"], false);
+        procurement.abc_amount = Some("200000.01".parse().unwrap());
+        assert_eq!(procurement.legal()["philgeps_posting_required"], true);
+    }
+
+    #[test]
+    fn svp_without_an_applicable_law_or_approved_budget_is_not_assessed() {
+        let mut procurement = ProcurementContext {
+            procurement_type: "svp".into(),
+            abc_amount: Some(Decimal::from(3_000_000)),
+            ..Default::default()
+        };
+        for law in [None, Some("ra_9184")] {
+            procurement.procurement_law = law.map(str::to_owned);
+            assert_eq!(procurement.legal()["status"], "not_assessed");
+            assert_eq!(procurement.legal()["threshold_compliant"], V::Null);
+        }
+        procurement.procurement_law = Some("ra_12009".into());
+        for budget in [None, Some(Decimal::from(0)), Some(Decimal::from(-1))] {
+            procurement.abc_amount = budget;
+            assert_eq!(procurement.legal()["status"], "not_assessed");
+            assert_eq!(procurement.legal()["threshold_compliant"], V::Null);
+        }
+    }
+
+    #[test]
     fn no_baseline_or_bidders_is_not_an_alert() {
         let output = audit(&Contract {
-            contract_amount: SVP,
+            contract_amount: LEGACY_DOCUMENT_AMOUNT,
             ..Default::default()
         });
         assert_eq!(output["price_findings"]["flag"], "unknown");
@@ -371,8 +491,11 @@ mod regression {
     #[test]
     fn alternative_procurement_approval_is_respected() {
         let mut c = Contract {
-            contract_amount: SVP + 1.,
-            procurement_type: "negotiated".into(),
+            contract_amount: LEGACY_DOCUMENT_AMOUNT + 1.,
+            procurement: ProcurementContext {
+                procurement_type: "negotiated".into(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert_eq!(
@@ -404,7 +527,10 @@ mod regression {
     #[test]
     fn document_gaps_are_distinguished_from_unknowns() {
         let c = Contract {
-            procurement_type: "svp".into(),
+            procurement: ProcurementContext {
+                procurement_type: "svp".into(),
+                ..Default::default()
+            },
             bidders: vec![json!({"documents":{"philgeps_reg":false}})],
             ..Default::default()
         };

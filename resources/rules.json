@@ -41,8 +41,8 @@
             },
             {
                 "flag": "svp_over_threshold",
-                "citation": "RA 12009 Sec 26(a)",
-                "law_source": "RA 12009",
+                "citation": "RA 12009 IRR Sec 34.1",
+                "law_source": "RA 12009 IRR",
                 "iiueeu": "I",
                 "severity": 5
             },
@@ -118,8 +118,7 @@
         ]
     },
     "thresholds": {
-        "competitive_bidding_min": 1000000,
-        "svp_max": 1000000,
+        "svp_scope": "RA 12009 IRR sec. 34 general ceiling; lower LGU ceilings may apply",
         "shopping_max": 500000,
         "price_excess_threshold_pct": 30,
         "min_bidders_open_bidding": 3

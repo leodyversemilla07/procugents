@@ -34,9 +34,13 @@ const input = {
     agency: id,
     contract_amount: 1500000,
     market_price: 1000000,
+    procurement_type: 'svp',
+    procurement_law: 'ra_12009',
+    abc_amount: 2500000,
 };
 const analysis = await api('/api/analyze', input);
 assert.equal(analysis.final_risk_score, 5);
+assert.equal(analysis.legal_findings.status, 'above_general_ceiling');
 assert.equal(analysis.price_findings.flag, 'potential_inflation');
 assert.equal((await api('/api/analyses/' + analysis.id)).alert_triggered, true);
 assert.equal((await api('/api/analyses?q=' + id + '&min_risk=4&alerted_only=true')).length, 1);
@@ -65,7 +69,7 @@ assert.ok((await api('/api/crawl', {})).total_analyzed > 0);
 const mcp = (name, args = {}) =>
     rpc('tools/call', { name, arguments: args }, '/mcp').then((r) => JSON.parse(r.result.content[0].text));
 assert.equal((await mcp('quick_legal_check', input)).compliant, false);
-assert.equal((await mcp('get_thresholds')).svp_max, 1000000);
+assert.equal((await mcp('get_thresholds')).svp_max, 2000000);
 assert.equal((await mcp('analyze_procurement', input)).alert_triggered, true);
 assert.equal((await api('/api/analyses?q=' + id)).length, 1);
 const created = await mcp('create_alert', { title: 'Test', related_contract_id: id });

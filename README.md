@@ -47,7 +47,7 @@ For development, use `npm run dev` after migration to start Vite and the Rust pr
 
 - Set `API_KEY` before exposing the service. Browser users enter username `procugents` and the key as the Basic auth password. API clients can send `X-API-Key`. Terminate TLS at the public endpoint and set `APP_URL` to its exact origin. There are no per-user accounts. An empty key allows unauthenticated access.
 - Set `PHILGEPS_LIVE=true` for the legacy PhilGEPS HTML listings. An optional `PHILGEPS_COOKIE` supplies the Cookie header. A scan returns 502 when live listings cannot be parsed. Check the source and field mapping before using live results. A positive `CRAWL_INTERVAL_MINUTES` enables periodic scans. Each scan records new analyses.
-- A supplied market price takes priority over Redis and optional Exa search. No valid baseline yields an unknown result. The inherited screening thresholds include PHP 1 million for SVP and 30% above baseline for price flags. Validate thresholds and citations for the procurement date and category.
+- A supplied market price takes priority over Redis and optional Exa search. No valid baseline yields an unknown result. Price flags use the inherited 30% markup threshold.
 - Optional `EXA_API_KEY` sends the description to Exa. Model review tries configured OpenCode, NVIDIA, OpenAI and Anthropic credentials in that order. It sends the description, amount and agency to the configured services. Leave credentials empty for local rules only. Confirm authorization before sending real data.
 - Rate limits, live events, the scheduler and recent A2A tasks are process-local. Run one instance for consistent state. At most 500 recent tasks are retained. Configure the rate limit for the actual peer address, particularly behind a proxy.
 
@@ -79,6 +79,8 @@ Use the same origin as the dashboard. Send JSON bodies with `Content-Type: appli
 
 Optional fields include source, svp_category and hope_approval_proof. Bidders can include name, address, directors, nfcc, pcab_license and documents with philgeps_reg, business_permit and bid_security. Results include legal, price, bid and document findings, citations, risk score, review draft and alerts.
 
+For the SVP screen, supply `procurement_type: "svp"` (or `"Small Value Procurement"`), `procurement_law: "ra_12009"` if that law applies, and a positive `abc_amount` in PHP. ABC is the approved budget, not the awarded amount. The [approved RA 12009 IRR, §34](https://www.gppb.gov.ph/approved-implementing-rules-and-regulations-of-ra-12009/) sets a general ceiling of PHP 2 million and an RFQ/RFP posting threshold above PHP 200,000. The screen does not apply lower LGU ceilings or assess legacy RA 9184 procurements. Being within the general ceiling does not establish compliance. Missing or unsupported context yields `not_assessed`; public bidding yields `not_applicable`. Neither creates an SVP alert. Other checks can still create alerts.
+
 - `POST /api/crawl` accepts an optional agency query string and persists each matching notice.
 - `GET /api/analyses` accepts q, agency, min_risk, max_risk, alerted_only and limit.
 - `GET /api/analyses/{id}` returns the stored analysis by numeric ID.
@@ -93,7 +95,7 @@ Optional fields include source, svp_category and hope_approval_proof. Bidders ca
 GET /a2a/card describes the agent. POST /a2a/jsonrpc accepts JSON-RPC 2.0 requests.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"data":{"skill":"legal_check","params":{"contract_amount":500000}}}]}}}
+{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"data":{"skill":"legal_check","params":{"procurement_type":"svp","procurement_law":"ra_12009","abc_amount":500000}}}]}}}
 ```
 
 Use `tasks/get`, `tasks/list` and `tasks/subscribe` to inspect tasks. GET /a2a/tasks/{id} returns one task. GET /a2a/tasks/{id}:subscribe sends the final snapshot as an SSE event. Execution is synchronous. Returned tasks are terminal, so cancellation via tasks/cancel or POST /a2a/tasks/{id}:cancel reports a conflict. Push notifications and message/stream are unsupported.

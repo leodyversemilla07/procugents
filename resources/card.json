@@ -29,7 +29,7 @@
         {
             "id": "legal_compliance_check",
             "name": "Legal Compliance Check (RA 12009)",
-            "description": "Verify procurement amount and modality meet RA 12009 Sec 26 SVP threshold and PhilGEPS posting requirements.",
+            "description": "Screen an identified SVP under RA 12009 using the approved budget, the IRR general ceiling, and the RFQ/RFP posting threshold.",
             "tags": ["legal", "ra-12009", "compliance"]
         },
         {

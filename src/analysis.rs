@@ -1,5 +1,5 @@
 use crate::{
-    rules::{self, Contract},
+    rules::{self, Contract, ProcurementContext},
     sources,
 };
 use laravel::{OrAbort, Result, db};
@@ -91,11 +91,13 @@ pub async fn scan(agency: Option<String>) -> Result<Value> {
             contract_amount: amount,
             agency: agency.into(),
             source: n["source"].as_str().unwrap_or("mock").into(),
-            procurement_type: n["procurement_method"]
-                .as_str()
-                .unwrap_or_default()
-                .to_lowercase()
-                .replace(' ', "_"),
+            procurement: ProcurementContext {
+                procurement_type: n["procurement_method"].as_str().unwrap_or_default().into(),
+                abc_amount: n
+                    .get("abc_amount")
+                    .and_then(|abc| serde_json::from_value(abc.clone()).ok()),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let result = run(c, n).await?;

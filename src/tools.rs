@@ -8,9 +8,12 @@ pub fn catalog() -> V {
     let schemas = [
         (
             "analyze_procurement",
-            "contract_id contract_description contract_amount agency bidders market_price procurement_type hope_approval_proof save_to_db",
+            "contract_id contract_description contract_amount agency bidders market_price procurement_type procurement_law abc_amount hope_approval_proof save_to_db",
         ),
-        ("quick_legal_check", "contract_amount"),
+        (
+            "quick_legal_check",
+            "procurement_type procurement_law abc_amount",
+        ),
         ("quick_price_check", "contract_amount market_price"),
         ("get_thresholds", ""),
         ("list_flags_by_agent", "agent_name"),
@@ -34,6 +37,8 @@ pub fn catalog() -> V {
  for key in keys.split_whitespace(){
  props[key]=match key{
  "contract_amount"|"market_price"|"reported_price"=>json!({"type":"number"}),
+ "abc_amount"=>json!({"type":["number","string"],"description":"Approved Budget for the Contract in PHP"}),
+ "procurement_law"=>json!({"type":"string","description":"Applicable legal regime; the SVP screen supports ra_12009"}),
  "year"|"limit"|"alert_id"=>json!({"type":"integer"}),
  "bidders"=>json!({"type":"array","items":{"type":"object"}}),
  "documents"=>json!({"type":"object"}),
@@ -57,7 +62,13 @@ pub async fn call(name: &str, p: &V) -> Result<V, i32> {
                 .await
                 .map_err(|_| -32603)
         }
-        "get_thresholds" => Ok(LEGAL["thresholds"].clone()),
+        "get_thresholds" => {
+            let mut thresholds = LEGAL["thresholds"].clone();
+            thresholds["svp_max"] = json!(crate::rules::NGPA_SVP_GENERAL_CEILING);
+            thresholds["svp_philgeps_posting_threshold"] =
+                json!(crate::rules::NGPA_SVP_POSTING_THRESHOLD);
+            Ok(thresholds)
+        }
         "lookup_legal_citation" => {
             let mut flag = LEGAL["agent_red_flags"]
                 .as_object()
