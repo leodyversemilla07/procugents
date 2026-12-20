@@ -1,10 +1,4 @@
 use crate::{analysis, rules, sources};
-use axum::{
-    Json,
-    extract::Path,
-    response::{IntoResponse, Response},
-};
-use laravel::Application;
 use serde_json::{Value as V, json};
 use std::{
     collections::VecDeque,
@@ -21,7 +15,7 @@ fn base() -> String {
         .trim_end_matches('/')
         .into()
 }
-fn card() -> V {
+pub fn card() -> V {
     let mut v: V = serde_json::from_str(include_str!("../resources/card.json")).unwrap();
     v["supported_interfaces"][0]["url"] = json!(format!("{}/a2a/jsonrpc", base()));
     v["supported_interfaces"][1]["url"] = json!(format!("{}/a2a", base()));
@@ -122,7 +116,7 @@ async fn send(message: &V) -> Result<V, i32> {
     store.truncate(500);
     Ok(task)
 }
-fn task(id: &str) -> Result<V, i32> {
+pub fn task(id: &str) -> Result<V, i32> {
     TASKS
         .lock()
         .unwrap()
@@ -203,7 +197,7 @@ async fn mcp(method: &str, p: &V) -> Result<V, i32> {
         _ => Err(-32601),
     }
 }
-async fn rpc(body: V, is_mcp: bool) -> Response {
+pub async fn rpc(body: V, is_mcp: bool) -> Option<V> {
     let id = &body["id"];
     let method = body["method"].as_str().unwrap_or_default();
     let params = &body["params"];
@@ -217,57 +211,19 @@ async fn rpc(body: V, is_mcp: bool) -> Response {
         dispatch(method, params).await
     };
     if body.get("id").is_none() && body["jsonrpc"] == "2.0" && !method.is_empty() {
-        return axum::http::StatusCode::ACCEPTED.into_response();
+        return None;
     }
-    Json(match result{Ok(r)=>json!({"jsonrpc":"2.0","id":id,"result":r}),Err(code)=>json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":match code{-32001=>"Task not found",-32002=>"Task not cancelable",-32601=>"Method not found",-32602=>"Invalid params",_=>"Request failed"}}})}).into_response()
-}
-async fn get(Path(key): Path<String>) -> laravel::Result<Response> {
-    let task = task(key.trim_end_matches(":subscribe")).map_err(|_| laravel::abort(404))?;
-    if key.ends_with(":subscribe") {
-        return Ok((
-            [("content-type", "text/event-stream")],
-            format!("event: status-update\ndata: {task}\n\n"),
-        )
-            .into_response());
-    }
-    Ok(Json(task).into_response())
-}
-pub fn routes(r: &mut laravel::prelude::Router) {
-    r.get("/a2a/card", async || Json(card()));
-    r.post("/a2a/jsonrpc", async |Json(v): Json<V>| rpc(v, false).await);
-    r.post("/mcp", async |Json(v): Json<V>| rpc(v, true).await);
-    r.get("/a2a/tasks/{key}", get);
-    r.post("/a2a/tasks/{key}", async |Path(key): Path<String>| {
-        if let Some(id) = key.strip_suffix(":cancel")
-            && task(id).is_ok()
-        {
-            laravel::abort(409)
-        } else {
-            laravel::abort(404)
+    Some(match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err(code) => {
+            let message = match code {
+                -32001 => "Task not found",
+                -32002 => "Task not cancelable",
+                -32601 => "Method not found",
+                -32602 => "Invalid params",
+                _ => "Request failed",
+            };
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
         }
-    });
-    r.get("/docs", async || include_str!("../README.md"));
-}
-
-/// Serve MCP JSON-RPC over standard input and output.
-#[laravel::console::command("mcp:stdio", long_running)]
-pub async fn stdio(app: &Application) -> laravel::Result<()> {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    while let Some(line) = lines.next_line().await? {
-        let Ok(body) = serde_json::from_str(&line) else {
-            println!(
-                "{}",
-                json!({"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":null})
-            );
-            continue;
-        };
-        let response = app.scope(async || rpc(body, true).await).await;
-        if let Ok(bytes) = axum::body::to_bytes(response.into_body(), usize::MAX).await
-            && !bytes.is_empty()
-        {
-            println!("{}", String::from_utf8_lossy(&bytes));
-        }
-    }
-    Ok(())
+    })
 }

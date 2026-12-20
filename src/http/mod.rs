@@ -1,2 +1,2 @@
-pub mod alerts_socket;
+pub mod handlers;
 pub mod middleware;

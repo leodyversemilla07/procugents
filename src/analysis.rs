@@ -2,16 +2,14 @@ use crate::{
     rules::{self, Contract},
     sources,
 };
-use axum::{Json, extract::Query};
 use laravel::{OrAbort, Result, db};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tokio::sync::broadcast;
 pub static EVENTS: LazyLock<broadcast::Sender<String>> =
     LazyLock::new(|| broadcast::channel(256).0);
 
-pub async fn analyze(Json(c): Json<Contract>) -> Result<Json<Value>> {
+pub async fn analyze(c: Contract) -> Result<Value> {
     let notice = if sources::live() {
         sources::notices()
             .await
@@ -21,7 +19,7 @@ pub async fn analyze(Json(c): Json<Contract>) -> Result<Json<Value>> {
         sources::fixture(&c.contract_id)
     }
     .unwrap_or_else(|| json!({"source":"unavailable"}));
-    Ok(Json(run(c, notice).await?))
+    run(c, notice).await
 }
 
 pub async fn run(c: Contract, notice: Value) -> Result<Value> {
@@ -71,13 +69,6 @@ pub async fn evaluate(c: Contract, notice: Value, save: bool) -> Result<Value> {
     Ok(result)
 }
 
-#[derive(Deserialize)]
-pub struct Crawl {
-    agency: Option<String>,
-}
-pub async fn crawl(Query(q): Query<Crawl>) -> Result<Json<Value>> {
-    Ok(Json(scan(q.agency).await?))
-}
 pub async fn scan(agency: Option<String>) -> Result<Value> {
     let notices = sources::notices().await?;
     let mut results = vec![];

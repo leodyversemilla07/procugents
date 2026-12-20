@@ -1,11 +1,6 @@
-use axum::{
-    Json,
-    extract::{Path, Query},
-};
 use laravel::{Result, db, prelude::OrAbort};
 use serde::Deserialize;
 use serde_json::{Value, json};
-type Data = Result<Json<Value>>;
 
 #[derive(Deserialize)]
 pub struct Filter {
@@ -28,7 +23,7 @@ impl Filter {
     }
 }
 
-pub async fn stats() -> Data {
+pub async fn stats() -> Result<Value> {
     let row=db::query!("SELECT count(*) AS total, count(*) FILTER (WHERE alert_triggered=1 OR lower(status::text)='alerting') AS anomalies,
  (SELECT count(*) FROM alerts WHERE status!='resolved') AS active FROM procurement_analysis").select_one().await?.or_abort(500)?;
     let total: i64 = row.try_get("total")?;
@@ -39,12 +34,12 @@ pub async fn stats() -> Data {
     } else {
         ((total - anomalies) as f64 * 1000. / total as f64).round() / 10.
     };
-    Ok(Json(
+    Ok(
         json!({"total_analyzed":total,"anomalies_found":anomalies,"active_alerts":active,"compliance_rate":rate}),
-    ))
+    )
 }
 
-pub async fn analyses(Query(f): Query<Filter>) -> Data {
+pub async fn analyses(f: Filter) -> Result<Value> {
     let limit = f.limit(50);
     let min = f.min_risk.unwrap_or(0);
     let max = f.max_risk.unwrap_or(5);
@@ -63,10 +58,10 @@ pub async fn analyses(Query(f): Query<Filter>) -> Data {
     for row in rows {
         values.push(row.try_get::<Value>(0)?);
     }
-    Ok(Json(Value::Array(values)))
+    Ok(Value::Array(values))
 }
 
-pub async fn detail(Path(id): Path<i32>) -> Data {
+pub async fn detail(id: i32) -> Result<Value> {
     let mut data =
         db::query!("SELECT to_jsonb(p) - 'error' FROM procurement_analysis p WHERE id={id}")
             .scalar::<Value>()
@@ -91,10 +86,10 @@ pub async fn detail(Path(id): Path<i32>) -> Data {
             data[field] = json!("");
         }
     }
-    Ok(Json(data))
+    Ok(data)
 }
 
-pub async fn alerts(Query(f): Query<Filter>) -> Data {
+pub async fn alerts(f: Filter) -> Result<Value> {
     let limit = f.limit(50);
     let offset = f.offset.unwrap_or(0).max(0);
     let status = f.status.unwrap_or_default();
@@ -106,15 +101,16 @@ pub async fn alerts(Query(f): Query<Filter>) -> Data {
  page AS (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT {limit} OFFSET {offset})
  SELECT jsonb_build_object('total',(SELECT count(*) FROM filtered),'limit',{limit}::bigint,'offset',{offset}::bigint,
  'items',coalesce(jsonb_agg(to_jsonb(page)||jsonb_build_object('false_positive',coalesce(false_positive=1,false))),'[]')) FROM page").scalar::<Value>().await?.or_abort(500)?;
-    Ok(Json(data))
+    Ok(data)
 }
+
 #[derive(Deserialize)]
 pub struct Resolution {
     resolution_notes: Option<String>,
     false_positive: Option<bool>,
     fp_category: Option<String>,
 }
-pub async fn resolve(Path(id): Path<i32>, Json(body): Json<Resolution>) -> Data {
+pub async fn resolve(id: i32, body: Resolution) -> Result<Value> {
     let notes = body.resolution_notes.unwrap_or_default();
     let fp = body.false_positive.unwrap_or(false);
     let category = body.fp_category;
@@ -122,10 +118,10 @@ pub async fn resolve(Path(id): Path<i32>, Json(body): Json<Resolution>) -> Data 
  resolution_notes=coalesce(nullif({notes}::text,''),resolution_notes),false_positive=CASE WHEN {fp} THEN 1 ELSE false_positive END,
  fp_category=coalesce({category}::text,fp_category) WHERE id={id}
  RETURNING to_jsonb(alerts)||jsonb_build_object('false_positive',coalesce(false_positive=1,false))").update_returning().await?.or_abort(404)?;
-    Ok(Json(row.try_get(0)?))
+    row.try_get(0)
 }
 
-pub async fn cohorts(Query(f): Query<Filter>) -> Data {
+pub async fn cohorts(f: Filter) -> Result<Value> {
     let limit = f.limit(20);
     let min = f.min_risk.unwrap_or(0);
     let start = f.min_date;
@@ -146,5 +142,5 @@ pub async fn cohorts(Query(f): Query<Filter>) -> Data {
     for row in rows {
         data.push(row.try_get::<Value>(0)?);
     }
-    Ok(Json(json!({"cohorts":data,"total_agencies":data.len()})))
+    Ok(json!({"cohorts":data,"total_agencies":data.len()}))
 }

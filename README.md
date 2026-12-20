@@ -115,6 +115,8 @@ node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
 
 From the repository root, run `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm run check`, `npm run types:check` and `npm run build`.
 
+The Rust HTTP feature tests boot the application through `src/testing.rs`. Set `DATABASE_URL` to a disposable PostgreSQL database and use a role with permission to create databases. Laravel creates isolated database copies for the tests. Run with `API_KEY` unset (or empty).
+
 `tests/api.mjs` exercises the HTTP API with PostgreSQL. `tests/e2e/` contains Playwright end-to-end tests for browser flows such as navigation, filters, alert resolution and the live connection. The browser tests mock dashboard data and use the running app’s WebSocket.
 
 With a running test instance, set `APP_URL` and run the commands below. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.

@@ -1,9 +1,4 @@
-// MCP tools share the HTTP handlers' database and analysis code.
 use crate::{analysis, dashboard, protocols::skill, rules::Contract, sources};
-use axum::{
-    Json,
-    extract::{Path, Query},
-};
 use serde_json::{Value as V, json};
 use std::sync::LazyLock;
 static LEGAL: LazyLock<V> =
@@ -145,15 +140,13 @@ pub async fn call(name: &str, p: &V) -> Result<V, i32> {
                 args = json!({});
             }
             args["severity"] = p["level"].clone();
-            let Json(mut data) = dashboard::alerts(Query(decode(args)?))
-                .await
-                .map_err(|_| -32603)?;
+            let mut data = dashboard::alerts(decode(args)?).await.map_err(|_| -32603)?;
             data["alerts"] = data["items"].clone();
             Ok(data)
         }
         "resolve_alert" => {
             let id = decode(p["alert_id"].clone())?;
-            let Json(data) = dashboard::resolve(Path(id), Json(decode(p.clone())?))
+            let data = dashboard::resolve(id, decode(p.clone())?)
                 .await
                 .map_err(|_| -32603)?;
             Ok(json!({"resolved":true,"alert_id":id,"alert":data}))
