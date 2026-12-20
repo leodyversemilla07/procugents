@@ -46,7 +46,7 @@ For development, use `npm run dev` after migration to start Vite and the Rust pr
 ## Configuration
 
 - Set `API_KEY` before exposing the service. Browser users enter username `procugents` and the key as the Basic auth password. API clients can send `X-API-Key`. Terminate TLS at the public endpoint and set `APP_URL` to its exact origin. There are no per-user accounts. An empty key allows unauthenticated access.
-- Set `PHILGEPS_LIVE=true` to use the first pages of the public PhilGEPS opportunity search and recent awards. An optional `PHILGEPS_COOKIE` supplies the Cookie header. A scan can return partial results and returns 502 when neither listing yields usable records. A positive `CRAWL_INTERVAL_MINUTES` enables periodic scans.
+- Set `PHILGEPS_LIVE=true` to use the first pages of the public PhilGEPS opportunity search and recent awards. An optional `PHILGEPS_COOKIE` supplies the Cookie header. A scan can return partial results and returns 502 when neither listing yields usable records. A positive `CRAWL_INTERVAL_MINUTES` enables periodic scans. Run `migrate --force` before deploying scan deduplication. The first scan after migrating can re-analyze previously saved notices; historical analyses and alerts are not modified.
 - A supplied market price takes priority over Redis and optional Exa search. No valid baseline yields an unknown result. Price flags use the inherited 30% markup threshold.
 - Optional `EXA_API_KEY` sends the description to Exa. Model review tries configured OpenCode, NVIDIA, OpenAI and Anthropic credentials in that order. It sends the description, amount and agency to the configured services. Leave credentials empty for local rules only. Confirm authorization before sending real data.
 - Rate limits, live events, the scheduler and recent A2A tasks are process-local. Run one instance for consistent state. At most 500 recent tasks are retained. Configure the rate limit for the actual peer address, particularly behind a proxy.
@@ -55,7 +55,7 @@ For development, use `npm run dev` after migration to start Vite and the Rust pr
 
 A scan collects procurement notices and evaluates legal thresholds, market prices, bidder information, and available documents. Optional model review adds context. Higher-risk findings can generate alerts for review. The application uses the IIUEEU classifications for irregular, illegal, unnecessary, excessive, extravagant, and unconscionable expenditure as reference labels.
 
-PostgreSQL stores the contract analysis, individual findings, risk score, and alert history. Redis can cache market prices. The active rule lookup is in [resources/rules.json](resources/rules.json), the Rust rules are in [src/rules.rs](src/rules.rs), and the database schema is in [database/schema.sql](database/schema.sql).
+PostgreSQL stores the contract analysis, individual findings, risk score, and alert history. Redis can cache market prices. The rule lookup is in [resources/rules.json](resources/rules.json), the Rust rules are in [src/rules.rs](src/rules.rs), and the database schema is defined by [database/schema.sql](database/schema.sql) and the [forward migrations](database/migrations/).
 
 ## API and agent interfaces
 
@@ -83,7 +83,7 @@ For the SVP screen, supply `procurement_type: "svp"` (or `"Small Value Procureme
 
 For live opportunities, the crawler reads the notice reference, procuring entity, mode, and ABC from the linked bid abstract. An open opportunity uses its ABC as the screening amount, not as an award amount. Recent awards provide a notice reference, award and line-item IDs, title, and award amount, but no agency, mode, or ABC. The agency filter excludes records without an agency. The source URL and parsed fields are saved with the analysis. The crawler does not establish which law applies, so it does not make an SVP threshold finding from either feed alone. Existing saved analyses and alerts are not recalculated.
 
-- `POST /api/crawl` accepts an optional agency query string and persists each matching notice.
+- `POST /api/crawl` accepts an optional agency query string. It saves a new analysis for a new or changed notice and reports unchanged notices in `total_unchanged`. `total_analyzed`, `total_anomalies`, and `results` describe only this scan’s new analyses. An unchanged notice does not generate new alerts. Manual `POST /api/analyze` requests always run, even for a previously crawled notice.
 - Live crawl responses include `coverage.open_opportunities` and `coverage.recent_awards` for the first page of each feed, before applying an agency filter. For each recognized listing, `rows_listed` is the sum of `notices_loaded`, `rows_unreadable` (invalid rows or missing/unusable details), and `details_not_requested` (valid links beyond the 20-abstract limit). A feed is `null` if its listing could not be fetched or recognized. Demo responses have `coverage: null`. If neither live feed yields any usable notices, the request returns HTTP 502.
 - `GET /api/analyses` accepts q, agency, min_risk, max_risk, alerted_only and limit.
 - `GET /api/analyses/{id}` returns the stored analysis by numeric ID.

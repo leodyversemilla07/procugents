@@ -29,6 +29,7 @@ const MOCK_ANALYSES = Array.from({ length: 15 }, (_, i) => ({
 const MOCK_CRAWL = {
     demo: false,
     total_analyzed: 5,
+    total_unchanged: 3,
     total_anomalies: 2,
     coverage: {
         open_opportunities: { rows_listed: 5, notices_loaded: 5, rows_unreadable: 0, details_not_requested: 0 },
@@ -144,16 +145,17 @@ test.describe('Dashboard', () => {
     test('auto-crawl button triggers POST and shows status', async ({ page }) => {
         const crawlBtn = page.getByRole('button', { name: 'Start Auto-Detection' });
         await crawlBtn.click();
-        await expect(page.getByText(/Analyzed 5 notices/)).toBeVisible();
+        await expect(page.getByText(/Analyzed 5 notices.*Skipped 3 unchanged notices/)).toBeVisible();
         await expect(page.getByText(/PhilGEPS first pages.*Open opportunities: 5\/5 loaded/)).toBeVisible();
     });
 
-    test('shows unreadable rows and unavailable feeds', async ({ page }) => {
+    test('distinguishes partial coverage from a scan with no changes', async ({ page }) => {
         await page.route('**/api/crawl', (route) =>
             route.fulfill({
                 json: {
                     ...MOCK_CRAWL,
-                    total_analyzed: 8,
+                    total_analyzed: 0,
+                    total_unchanged: 8,
                     total_anomalies: 0,
                     coverage: {
                         open_opportunities: {
@@ -169,7 +171,7 @@ test.describe('Dashboard', () => {
         );
         await page.getByRole('button', { name: 'Start Auto-Detection' }).click();
         const status = page.getByText(/Partial PhilGEPS scan/);
-        await expect(status).toContainText('Analyzed 8 notices');
+        await expect(status).toContainText('Skipped 8 unchanged notices');
         await expect(status).toContainText('Open opportunities: 8/11 loaded, 2 unreadable, 1 beyond the detail limit');
         await expect(status).toContainText('Recent awards: listing unavailable');
     });

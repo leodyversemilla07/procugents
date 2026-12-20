@@ -39,6 +39,7 @@ interface FeedCoverage {
 interface CrawlResult {
     demo: boolean;
     total_analyzed: number;
+    total_unchanged: number;
     total_anomalies: number;
     coverage: {
         open_opportunities: FeedCoverage | null;
@@ -262,6 +263,7 @@ export default function Dashboard({ demo }: { demo: boolean }) {
             const summary = [
                 `Analyzed ${data.total_analyzed} ${data.demo ? 'demo ' : ''}notices — found ${data.total_anomalies} anomalies.`,
             ];
+            if (data.total_unchanged > 0) summary.push(`Skipped ${data.total_unchanged} unchanged notices.`);
             if (data.coverage) {
                 const { open_opportunities: open, recent_awards: awards } = data.coverage;
                 const partial = [open, awards].some((feed) => !feed || feed.notices_loaded < feed.rows_listed);

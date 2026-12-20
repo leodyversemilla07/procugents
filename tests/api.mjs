@@ -65,7 +65,14 @@ assert.equal((await api('/a2a/tasks/' + task.id)).id, task.id);
 assert.equal((await rpc('tasks/get', { id: task.id })).result.status.state, 'completed');
 assert.ok((await rpc('tools/list', {}, '/mcp')).result.tools.length > 0);
 assert.equal((await api('/a2a/card')).supported_interfaces[0].protocol_version, '1.0');
-assert.ok((await api('/api/crawl', {})).total_analyzed > 0);
+const scans = await Promise.all([api('/api/crawl', {}), api('/api/crawl', {})]);
+const matched = scans[0].total_analyzed + scans[0].total_unchanged;
+assert.ok(matched > 0);
+assert.equal(scans[1].total_analyzed + scans[1].total_unchanged, matched);
+assert.ok(scans[0].total_analyzed + scans[1].total_analyzed <= matched);
+const repeat = await api('/api/crawl', {});
+assert.equal(repeat.total_analyzed, 0);
+assert.equal(repeat.total_unchanged, matched);
 const mcp = (name, args = {}) =>
     rpc('tools/call', { name, arguments: args }, '/mcp').then((r) => JSON.parse(r.result.content[0].text));
 assert.equal((await mcp('quick_legal_check', input)).compliant, false);
