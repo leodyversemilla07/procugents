@@ -1,130 +1,180 @@
+<p align="center">
+  <img src="public/logo.svg" alt="ProcuGents logo" width="96">
+</p>
+
 # ProcuGents
 
-ProcuGents screens Philippine public procurement records for potential issues and gives reviewers a dashboard for inspecting evidence and resolving alerts. Findings are screening signals. Verify the applicable law, procurement mode and original records before taking action.
+**Screen Philippine public procurement records and review the findings in one dashboard.**
 
-Laravel Rust 0.4 serves the API and React pages with Inertia. The UI uses the [shadcn Rust React starter kit](https://github.com/shadcn/laravel-starter-kits/tree/ff806c1227229620d05c49fb63c3acfd1004e1c9/rust-react). PostgreSQL stores analyses, agencies and alerts. Redis is an optional market price cache. A single Rust process runs the analysis pipeline, scheduled scans, WebSocket updates and agent endpoints.
+ProcuGents reads PhilGEPS notices or contract data you submit, checks for procurement red flags, and records evidence for reviewers. Start with six bundled sample notices. You don’t need a PhilGEPS account, Redis, or an AI provider to try it.
 
-## Run locally
+[![CI](https://github.com/leodyversemilla07/procugents/actions/workflows/ci.yml/badge.svg)](https://github.com/leodyversemilla07/procugents/actions/workflows/ci.yml)
 
-Install Rust 1.99 or newer, a C toolchain, CMake, OpenSSL, Node 24.11 or newer, npm and PostgreSQL 15. Start PostgreSQL with your system's service manager. Redis is optional.
+[Quickstart](#quickstart) · [Live scans](#live-philgeps-scans) · [API and agents](#api-and-agents) · [Configuration](#configuration) · [Development](#development)
 
-From the repository root, create a private configuration file and a database for a fresh installation. Skip the database creation step if you already have one.
+> [!IMPORTANT]
+> A flag is a lead for human review, not a legal finding. Verify the original records, the procurement method, and the applicable law before acting on it. An unflagged record is not proof of compliance.
+
+## What it does
+
+- **Screen notices and contracts.** Check approved budgets against applicable Small Value Procurement (SVP) thresholds, compare prices against an available baseline, and look for bidder and document red flags.
+- **Review evidence.** Inspect source links when available, citations, and risk scores on the contract page. Filter alerts, record resolutions or false positives, and compare groups of analyses in Analytics.
+- **Track changes.** Scan on demand or on a schedule. Repeat scans skip unchanged notices; changed records get a new analysis. High-risk analyses can create alerts and notify the dashboard over a WebSocket.
+- **Integrate with other tools.** Use the JSON API, A2A over HTTP, or MCP over HTTP or standard I/O. Optional market search and model review supplement the rules.
+
+## Quickstart
+
+**Prerequisites:** Rust 1.99+, a native C toolchain and CMake, Node.js 24 (24.11 or later) with npm, and PostgreSQL 15 (the version used in CI). The commands use a Bourne-compatible shell.
+
+1. Clone the repository and create a local environment file:
+
+   ```sh
+   git clone https://github.com/leodyversemilla07/procugents.git
+   cd procugents
+   cp .env.example .env
+   ```
+
+   Create a disposable database (for example, `createdb -h 127.0.0.1 -U postgres redflag_agents`) and set `DATABASE_URL` in `.env` to match your local role and database. The role must be able to create tables there. Leave `PHILGEPS_LIVE=false` and the optional service credentials empty.
+
+2. Build the frontend, generate the application key, and migrate:
+
+   ```sh
+   npm ci
+   npm run build
+   cargo run --locked -- key:generate
+   cargo run --locked -- migrate --force
+   cargo run --locked
+   ```
+
+3. Open [http://localhost:8000](http://localhost:8000) and click **Start Auto-Detection**. The first run analyzes the six sample notices and saves any resulting alerts. Click it again to see the unchanged count. Open an analysis to inspect its findings, or go to **Alerts** to review and resolve a flag.
+
+   To check whether the server is running:
+
+   ```sh
+   curl http://localhost:8000/api/health
+   # {"status":"ok"}
+   ```
+
+## Live PhilGEPS scans
+
+Set `PHILGEPS_LIVE=true` and restart the server. The crawler reads the **first page** of the open-opportunity and recent-award listings and fetches up to 20 bid abstracts per scan. It is not an exhaustive search or archive.
+
+| Feed | Fields used for screening |
+| --- | --- |
+| Open opportunities | The linked bid abstract supplies the notice reference, procuring entity, procurement method when shown, and Approved Budget for the Contract (ABC). The ABC is not an award amount. |
+| Recent awards | The listing supplies the notice, award, and line-item identifiers, plus the title and award amount. It does not supply the agency, method, or ABC. Agency-filtered scans therefore exclude these records. |
+
+The dashboard reports how many rows loaded, which feeds were unavailable, and how many rows were unreadable or beyond the detail-fetch limit. A partial scan can still process the records it loaded. If neither feed yields usable notices, the API returns `502`.
+
+### What the SVP rule can assess
+
+The crawler does not establish which law applies. For a manual review, supply `procurement_type: "svp"` (or `"Small Value Procurement"`), `procurement_law: "ra_12009"` when verified, and a positive `abc_amount` in Philippine pesos. Under the [RA 12009 implementing rules, §34](https://www.gppb.gov.ph/approved-implementing-rules-and-regulations-of-ra-12009/), the screen checks the general **₱2 million ceiling** and whether the approved budget is **above ₱200,000**, the RFQ/RFP posting threshold. It does not check whether posting actually occurred, apply lower local-government ceilings, or assess legacy RA 9184 procurements. Missing or unsupported context yields `not_assessed`; a known non-SVP method such as public bidding yields `not_applicable`. Other checks can still flag the record.
+
+## API and agents
+
+Use the same origin as the dashboard. Send JSON with `Content-Type: application/json`. When `API_KEY` is configured, send it in `X-API-Key` or use HTTP Basic with the username `procugents` and the key as the password. `GET /api/health` is public; `GET /docs` serves this README.
+
+### Analyze a contract
+
+`POST /api/analyze` always runs and saves a new analysis, even for a previously crawled notice. It requires `contract_id`, `contract_description`, and `contract_amount`. For example, on a local demo with no API key:
 
 ```sh
-umask 077
-test -f .env || sed "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env.example > .env
-createdb -h 127.0.0.1 -U postgres redflag_agents
+curl http://localhost:8000/api/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "contract_id": "DEMO-101",
+    "contract_description": "Office chairs",
+    "contract_amount": 500000,
+    "agency": "Demo agency",
+    "procurement_type": "public_bidding",
+    "market_price": 410000
+  }'
 ```
 
-Set `DATABASE_URL` in `.env` to match your PostgreSQL credentials. The account must be able to create tables in the database. Keep your existing `APP_KEY` when upgrading. Leave `REDIS_URL` empty to skip caching, or set it to the address of a running Redis service, such as `redis://127.0.0.1:6379`.
+The response includes the saved analysis ID, findings, citations, and risk score. Optional inputs include `source`, `svp_category`, `hope_approval_proof`, and `bidders`. Bidder records can include `name`, `address`, `directors`, `nfcc`, `pcab_license`, and `documents` such as `philgeps_reg`, `business_permit`, and `bid_security`.
 
-Export your trusted, shell-compatible configuration, build the application and run pending migrations.
+### Scan and review
 
-```sh
-set -a
-. ./.env
-set +a
-npm ci
-npm run build
-cargo build --locked
-target/debug/procugents migrate --force
-target/debug/procugents
-```
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/crawl` | Analyze new or changed notices. Optionally filter by `?agency=…`. |
+| `GET /api/analyses` | List analyses. Filters: `q`, `agency`, `min_risk`, `max_risk`, `alerted_only`, `limit`. |
+| `GET /api/analyses/{id}` | Read a saved analysis by numeric ID. |
+| `GET /api/stats` | Get dashboard counts and the share of analyses not flagged as high-risk. |
+| `GET /api/analytics/cohorts` | Compare groups of analyses. Filters: `min_date`, `max_date`, `min_risk`, `limit`. |
+| `GET /api/alerts` | List alerts. Filters: `status`, `severity`, `contract_id`, `limit`, `offset`. |
+| `PATCH /api/alerts/{id}` | Resolve an alert with optional `resolution_notes`, `false_positive`, and `fp_category`. |
+| WebSocket `/ws/alerts` | Receive `dashboard:updates` messages after high-risk writes. Prefer same-origin authentication to passing credentials in a URL. |
 
-Open [the dashboard](http://localhost:8000). The initial scan uses six sample notices and saves demo analyses and alerts. Use a separate database for demos.
-
-For development, use `npm run dev` after migration to start Vite and the Rust process. The executable needs `public/build` and `resources/views` relative to its working directory. Use Laravel’s `SERVER_HOST` and `SERVER_PORT` settings to change the default bind address of 127.0.0.1:8000.
-
-## Upgrading from the Python and Next.js version
-
-1. Stop writes and back up PostgreSQL. On the old release, finish Alembic migrations through revision `311a544d848f`. Test the upgrade with a restored copy first.
-2. Set `DATABASE_URL` to the existing PostgreSQL database or a restored backup. Check the database name and credentials before running migrations.
-3. Run the new Rust migration once. It creates missing objects and retains existing rows and the Alembic revision table. It expects the original lowercase status enum and JSONB columns. It does not import SQLite files.
-4. Compare counts, open an existing analysis and check resolution history before switching traffic. Stop the old API and dashboard. The new UI and API share one origin and port.
-5. To roll back, stop the new application and restore the pre-upgrade backup with the previous release at `0cd5577`. Reconcile any new writes before restoring.
-
-## Configuration
-
-- Set `API_KEY` before exposing the service. Browser users enter username `procugents` and the key as the Basic auth password. API clients can send `X-API-Key`. Terminate TLS at the public endpoint and set `APP_URL` to its exact origin. There are no per-user accounts. An empty key allows unauthenticated access.
-- Set `PHILGEPS_LIVE=true` to use the first pages of the public PhilGEPS opportunity search and recent awards. An optional `PHILGEPS_COOKIE` supplies the Cookie header. A scan can return partial results and returns 502 when neither listing yields usable records. A positive `CRAWL_INTERVAL_MINUTES` enables periodic scans. Run `migrate --force` before deploying scan deduplication. The first scan after migrating can re-analyze previously saved notices; historical analyses and alerts are not modified.
-- A supplied market price takes priority over Redis and optional Exa search. No valid baseline yields an unknown result. Price flags use the inherited 30% markup threshold.
-- Optional `EXA_API_KEY` sends the description to Exa. Model review tries configured OpenCode, NVIDIA, OpenAI and Anthropic credentials in that order. It sends the description, amount and agency to the configured services. Leave credentials empty for local rules only. Confirm authorization before sending real data.
-- Rate limits, live events, the scheduler and recent A2A tasks are process-local. Run one instance for consistent state. At most 500 recent tasks are retained. Configure the rate limit for the actual peer address, particularly behind a proxy.
-
-## Screening and storage
-
-A scan collects procurement notices and evaluates legal thresholds, market prices, bidder information, and available documents. Optional model review adds context. Higher-risk findings can generate alerts for review. The application uses the IIUEEU classifications for irregular, illegal, unnecessary, excessive, extravagant, and unconscionable expenditure as reference labels.
-
-PostgreSQL stores the contract analysis, individual findings, risk score, and alert history. Redis can cache market prices. The rule lookup is in [resources/rules.json](resources/rules.json), the Rust rules are in [src/rules.rs](src/rules.rs), and the database schema is defined by [database/schema.sql](database/schema.sql) and the [forward migrations](database/migrations/).
-
-## API and agent interfaces
-
-Use the same origin as the dashboard. Send JSON bodies with `Content-Type: application/json`. When `API_KEY` is set, include `X-API-Key` or use HTTP Basic with username `procugents`. `GET /api/health` is public. `GET /docs` serves this README.
-
-### Analysis
-
-`POST /api/analyze` evaluates and saves a contract. The contract ID, description and amount are required.
-
-```json
-{
-  "contract_id": "DEMO-101",
-  "contract_description": "Office chairs",
-  "contract_amount": 500000,
-  "agency": "Demo agency",
-  "procurement_type": "public_bidding",
-  "market_price": 410000,
-  "bidders": []
-}
-```
-
-Optional fields include source, svp_category and hope_approval_proof. Bidders can include name, address, directors, nfcc, pcab_license and documents with philgeps_reg, business_permit and bid_security. Results include legal, price, bid and document findings, citations, risk score, review draft and alerts.
-
-For the SVP screen, supply `procurement_type: "svp"` (or `"Small Value Procurement"`), `procurement_law: "ra_12009"` if that law applies, and a positive `abc_amount` in PHP. ABC is the approved budget, not the awarded amount. The [approved RA 12009 IRR, §34](https://www.gppb.gov.ph/approved-implementing-rules-and-regulations-of-ra-12009/) sets a general ceiling of PHP 2 million and an RFQ/RFP posting threshold above PHP 200,000. The screen does not apply lower LGU ceilings or assess legacy RA 9184 procurements. Being within the general ceiling does not establish compliance. Missing or unsupported context yields `not_assessed`; public bidding yields `not_applicable`. Neither creates an SVP alert. Other checks can still create alerts.
-
-For live opportunities, the crawler reads the notice reference, procuring entity, mode, and ABC from the linked bid abstract. An open opportunity uses its ABC as the screening amount, not as an award amount. Recent awards provide a notice reference, award and line-item IDs, title, and award amount, but no agency, mode, or ABC. The agency filter excludes records without an agency. The source URL and parsed fields are saved with the analysis. The crawler does not establish which law applies, so it does not make an SVP threshold finding from either feed alone. Existing saved analyses and alerts are not recalculated.
-
-- `POST /api/crawl` accepts an optional agency query string. It saves a new analysis for a new or changed notice and reports unchanged notices in `total_unchanged`. `total_analyzed`, `total_anomalies`, and `results` describe only this scan’s new analyses. An unchanged notice does not generate new alerts. Manual `POST /api/analyze` requests always run, even for a previously crawled notice.
-- Live crawl responses include `coverage.open_opportunities` and `coverage.recent_awards` for the first page of each feed, before applying an agency filter. For each recognized listing, `rows_listed` is the sum of `notices_loaded`, `rows_unreadable` (invalid rows or missing/unusable details), and `details_not_requested` (valid links beyond the 20-abstract limit). A feed is `null` if its listing could not be fetched or recognized. Demo responses have `coverage: null`. If neither live feed yields any usable notices, the request returns HTTP 502.
-- `GET /api/analyses` accepts q, agency, min_risk, max_risk, alerted_only and limit.
-- `GET /api/analyses/{id}` returns the stored analysis by numeric ID.
-- `GET /api/stats` returns analyzed records, flagged analyses, unresolved alerts and compliance rate.
-- `GET /api/analytics/cohorts` accepts min_date, max_date, min_risk and limit.
-- `GET /api/alerts` accepts status, severity, contract_id, limit and offset.
-- `PATCH /api/alerts/{id}` resolves an alert. Include resolution_notes, false_positive and fp_category as needed.
-- `WebSocket /ws/alerts` publishes dashboard:updates envelopes after high-risk writes. Prefer same-origin authentication over a token in the query string.
+A crawl response counts only new analyses in `total_analyzed`, `total_anomalies`, and `results`; `total_unchanged` counts unchanged notices. Live `coverage` reports `open_opportunities` and `recent_awards` **before** the agency filter. Each feed reports `rows_listed`, `notices_loaded`, `rows_unreadable`, and `details_not_requested`. An unavailable or unrecognized feed is `null`; demo scans return `coverage: null`.
 
 ### A2A and MCP
 
-GET /a2a/card describes the agent. POST /a2a/jsonrpc accepts JSON-RPC 2.0 requests.
+- **A2A:** Discover skills at `GET /a2a/card`. Send JSON-RPC to `POST /a2a/jsonrpc`, for example a `message/send` request with `params.message.parts[0].data` set to `{"skill":"legal_check","params":{"procurement_type":"svp","procurement_law":"ra_12009","abc_amount":500000}}`. Tasks complete synchronously. Use `tasks/get`, `tasks/list`, or `tasks/subscribe` to inspect them. Subscriptions expose a final snapshot at `/a2a/tasks/{id}:subscribe`; message streaming, cancellation of completed tasks, and push notifications are not supported.
+- **MCP:** Send JSON-RPC to `POST /mcp`, or launch the built `procugents` binary with `mcp:stdio` from the app directory. Use `initialize`, `tools/list`, and `tools/call` to discover and invoke tools. `analyze_procurement` only persists with `save_to_db: true`. Stdio uses the application's database privileges, and `send_alert` supports console delivery only.
 
-```json
-{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"data":{"skill":"legal_check","params":{"procurement_type":"svp","procurement_law":"ra_12009","abc_amount":500000}}}]}}}
-```
+## Configuration
 
-Use `tasks/get`, `tasks/list` and `tasks/subscribe` to inspect tasks. GET /a2a/tasks/{id} returns one task. GET /a2a/tasks/{id}:subscribe sends the final snapshot as an SSE event. Execution is synchronous. Returned tasks are terminal, so cancellation via tasks/cancel or POST /a2a/tasks/{id}:cancel reports a conflict. Push notifications and message/stream are unsupported.
+Start with [`.env.example`](.env.example). Keep `.env`, database credentials, and service keys out of version control.
 
-MCP clients can launch the binary with the `mcp:stdio` argument, or send JSON-RPC via POST /mcp. Use initialize, tools/list and tools/call. The local stdio process runs with the application's database privileges. The analyze_procurement tool saves only if save_to_db is true. send_alert supports console delivery only.
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection URL. Use separate databases for demos, tests, and real data. |
+| `APP_KEY` | Application key generated by `key:generate`. Keep the existing key when deploying an upgrade. |
+| `APP_URL`, `SERVER_HOST`, `SERVER_PORT` | Public origin and bind address. The server binds to `127.0.0.1:8000` by default. |
+| `API_KEY` | Shared credential; there are no per-user accounts. A blank key permits unauthenticated access. |
+| `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | Request limit per IP address. Defaults to 100 requests per 60 seconds. |
+| `PHILGEPS_LIVE`, `PHILGEPS_COOKIE` | Enable live listings and optionally send a PhilGEPS cookie. |
+| `CRAWL_INTERVAL_MINUTES` | Set a positive interval to enable automatic scans. Leave blank for manual scans only. |
+| `REDIS_URL`, `EXA_API_KEY` | Optional market-price cache and Exa search. A supplied baseline takes priority; without a valid baseline, the price check is unknown. The price flag applies above a 30% markup. |
+| `OPENCODE_API_KEY`, `NVIDIA_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_MODEL` | Optional model review tries configured providers in that order. `LLM_MODEL` overrides the model name. |
 
-## Laravel Rust starter and documentation
+> [!WARNING]
+> Before exposing the app, set `API_KEY`, use HTTPS, set `APP_URL` to the exact public origin, and keep `APP_DEBUG=false`. Enabling Exa sends the contract description to Exa. Enabling model review sends the description, amount, and agency to the configured provider. Confirm those transfers are authorized before screening real records.
 
-ProcuGents uses Laravel’s standard Rust entry point, with shadcn components for its React/Inertia interface. To inspect a clean starter separately, use the [official Laravel CLI](https://laravel.com/rust/docs/installation) and run `laravel new reference-app --rust` outside this repository.
+### Deploy or upgrade
 
-The starter’s `AGENTS.md` and `.agents/skills/` guide work on the project. To locate the docs for the Laravel Rust version installed by Cargo, run:
+Build assets with `npm ci` and `npm run build`, then build the server with `cargo build --release --locked`. With the deployment configuration in place, run `./target/release/procugents migrate --force` before starting the binary. Run it from the app directory with `public/build` and `resources/views` available. Use a single server instance for consistent scheduling, WebSocket events, rate limits, and A2A task history; these are process-local. Ensure the rate limiter sees the intended client IP behind a reverse proxy.
+
+Upgrading to crawl deduplication requires the [snapshot migration](database/migrations/2026_12_20_135217_create_crawl_notice_snapshots_table.rs). The first scan after migrating may re-analyze previously saved notices. Existing analyses and alerts are neither removed nor recalculated.
+
+<details>
+<summary>Upgrading from the original Python and Next.js version</summary>
+
+1. Stop writes, back up PostgreSQL, and complete the old Alembic migrations through `311a544d848f`. Rehearse the migration with a restored copy before switching traffic.
+2. Set `DATABASE_URL` to the intended database and run the Rust migrations. The initial migration preserves existing rows and the Alembic revision table. It expects the original lowercase status enum and JSONB columns; it does not import SQLite.
+3. Compare record counts, open an existing analysis, and verify alert resolution history. The new dashboard and API use one origin and port. For rollback, reconcile new writes before restoring the backup and restarting the [previous release](https://github.com/leodyversemilla07/procugents/tree/0cd5577).
+
+</details>
+
+## Development
+
+ProcuGents uses Laravel for Rust 0.4, PostgreSQL, and Inertia with React, TypeScript, Tailwind, and the [shadcn Rust/React starter kit](https://github.com/shadcn/laravel-starter-kits/tree/ff806c1227229620d05c49fb63c3acfd1004e1c9/rust-react). One Rust process serves the dashboard, analysis pipeline, scheduler, and integrations. Redis is optional.
+
+After migrating, use `npm run dev` instead of `cargo run` to start Vite and the Rust server with file watching.
+
+| Path | What to look for |
+| --- | --- |
+| [`src/app.rs`](src/app.rs), [`src/routes/`](src/routes/) | Application setup, middleware, and route definitions. |
+| [`src/sources/philgeps.rs`](src/sources/philgeps.rs), [`src/analysis.rs`](src/analysis.rs) | Notice parsing, analysis, and snapshot deduplication. |
+| [`src/rules.rs`](src/rules.rs), [`resources/rules.json`](resources/rules.json) | Screening logic, flag definitions, and citations. |
+| [`resources/js/pages/`](resources/js/pages/), [`database/migrations/`](database/migrations/) | Inertia pages and forward-only PostgreSQL migrations. |
+| [`tests/`](tests/) | Rust feature tests, captured PhilGEPS fixtures, API smoke test, and browser tests. |
+
+### Verification
+
+Run the Rust tests with `DATABASE_URL` pointing to a **disposable** PostgreSQL database and a role with `CREATEDB`, so Laravel can make isolated test databases. Leave `API_KEY` unset or empty for these tests.
 
 ```sh
-node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+npm run check
+npm run types:check
+npm run build
 ```
 
-
-## Verification
-
-From the repository root, run `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm run check`, `npm run types:check` and `npm run build`.
-
-The Rust HTTP feature tests boot the application through `src/testing.rs`. Set `DATABASE_URL` to a disposable PostgreSQL database and use a role with permission to create databases. Laravel creates isolated database copies for the tests. Run with `API_KEY` unset (or empty).
-
-`tests/api.mjs` exercises the HTTP API with PostgreSQL. `tests/e2e/` contains Playwright end-to-end tests for browser flows such as navigation, filters, alert resolution and the live connection. The browser tests mock dashboard data and use the running app’s WebSocket.
-
-With a running test instance, set `APP_URL` and run the commands below. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.
+The API smoke test writes to a running demo instance. Point `APP_URL` to that instance, export `API_KEY` if it uses one, and leave external service credentials disabled. Playwright mocks most dashboard JSON calls but uses the actual pages and WebSocket.
 
 ```sh
 node tests/api.mjs
@@ -132,4 +182,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Set `CHROMIUM_PATH` to use an installed Chromium.
+> [!TIP]
+> If the browser suite gets `429` after the smoke test, restart the disposable server between suites or raise `RATE_LIMIT_REQUESTS` for that instance only. Set `CHROMIUM_PATH` if you need to run against an existing Chromium installation.
+
+See [AGENTS.md](AGENTS.md) for project conventions. To locate the framework documentation for the installed Laravel for Rust version, run `node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs`.
