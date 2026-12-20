@@ -2,7 +2,7 @@
 
 ProcuGents screens Philippine public procurement records for potential issues and gives reviewers a dashboard for inspecting evidence and resolving alerts. Findings are screening signals. Verify the applicable law, procurement mode and original records before taking action.
 
-The application lives in `backend/`. Laravel Rust 0.4 serves the API and React pages with Inertia. The UI uses the [shadcn Rust React starter kit](https://github.com/shadcn/laravel-starter-kits/tree/ff806c1227229620d05c49fb63c3acfd1004e1c9/rust-react). PostgreSQL stores analyses, agencies and alerts. Redis is an optional market price cache. A single Rust process runs the analysis pipeline, scheduled scans, WebSocket updates and agent endpoints.
+Laravel Rust 0.4 serves the API and React pages with Inertia. The UI uses the [shadcn Rust React starter kit](https://github.com/shadcn/laravel-starter-kits/tree/ff806c1227229620d05c49fb63c3acfd1004e1c9/rust-react). PostgreSQL stores analyses, agencies and alerts. Redis is an optional market price cache. A single Rust process runs the analysis pipeline, scheduled scans, WebSocket updates and agent endpoints.
 
 ## Run locally
 
@@ -24,7 +24,6 @@ Export your trusted, shell-compatible configuration, build the application and r
 set -a
 . ./.env
 set +a
-cd backend
 npm ci
 npm run build
 cargo build --locked
@@ -52,11 +51,11 @@ For development, use `npm run dev` after migration to start Vite and the Rust pr
 - Optional `EXA_API_KEY` sends the description to Exa. Model review tries configured OpenCode, NVIDIA, OpenAI and Anthropic credentials in that order. It sends the description, amount and agency to the configured services. Leave credentials empty for local rules only. Confirm authorization before sending real data.
 - Rate limits, live events, the scheduler and recent A2A tasks are process-local. Run one instance for consistent state. At most 500 recent tasks are retained. Configure the rate limit for the actual peer address, particularly behind a proxy.
 
-See [API and agent interfaces](backend/API.md). Older design notes in `docs/historical/` describe the retired application.
+See [API and agent interfaces](API.md). Older design notes in `docs/historical/` describe the retired application.
 
 ## Verification
 
-From `backend/`, run `cargo fmt --check`, `cargo test --locked`, `npm run types:check` and `npm run build`. With a running test instance, set `APP_URL` and run the following commands. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.
+From the repository root, run `cargo fmt --check`, `cargo test --locked`, `npm run types:check` and `npm run build`. With a running test instance, set `APP_URL` and run the following commands. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.
 
 ```sh
 node tests/api.mjs

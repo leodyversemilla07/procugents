@@ -1,6 +1,6 @@
 # ProcuGents
 
-The active Laravel Rust application is in backend/. Run Cargo and npm commands there. See README.md for configuration and test database setup.
+Run Cargo and npm commands from the repository root. See README.md for configuration and test database setup.
 
 - src/main.rs configures Laravel, Inertia, the HTTP server, security, WebSocket and scheduler.
 - src/analysis.rs runs the pipeline and writes analyses and alerts atomically. src/rules.rs contains screening rules. src/sources.rs owns optional data providers.
