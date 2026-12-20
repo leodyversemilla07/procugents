@@ -3,7 +3,6 @@ use laravel::testing::prelude::*;
 #[laravel::test]
 async fn contract_page_receives_the_analysis_id(app: Application) {
     app.get("/contracts/42")
-        .header("X-Inertia", "true")
         .await
         .assert_ok()
         .assert_inertia()
@@ -19,7 +18,6 @@ async fn review_pages_render_their_inertia_components(app: Application) {
         ("/analytics", "Analytics"),
     ] {
         app.get(path)
-            .header("X-Inertia", "true")
             .await
             .assert_ok()
             .assert_inertia()
