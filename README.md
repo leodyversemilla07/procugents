@@ -51,11 +51,73 @@ For development, use `npm run dev` after migration to start Vite and the Rust pr
 - Optional `EXA_API_KEY` sends the description to Exa. Model review tries configured OpenCode, NVIDIA, OpenAI and Anthropic credentials in that order. It sends the description, amount and agency to the configured services. Leave credentials empty for local rules only. Confirm authorization before sending real data.
 - Rate limits, live events, the scheduler and recent A2A tasks are process-local. Run one instance for consistent state. At most 500 recent tasks are retained. Configure the rate limit for the actual peer address, particularly behind a proxy.
 
-See [API and agent interfaces](API.md). Older design notes in `docs/historical/` describe the retired application.
+## Screening and storage
+
+A scan collects procurement notices and evaluates legal thresholds, market prices, bidder information, and available documents. Optional model review adds context. Higher-risk findings can generate alerts for review. The application uses the IIUEEU classifications for irregular, illegal, unnecessary, excessive, extravagant, and unconscionable expenditure as reference labels.
+
+PostgreSQL stores the contract analysis, individual findings, risk score, and alert history. Redis can cache market prices. The active rule lookup is in [resources/rules.json](resources/rules.json), the Rust rules are in [src/rules.rs](src/rules.rs), and the database schema is in [database/schema.sql](database/schema.sql).
+
+## API and agent interfaces
+
+Use the same origin as the dashboard. Send JSON bodies with `Content-Type: application/json`. When `API_KEY` is set, include `X-API-Key` or use HTTP Basic with username `procugents`. `GET /api/health` is public. `GET /docs` serves this README.
+
+### Analysis
+
+`POST /api/analyze` evaluates and saves a contract. The contract ID, description and amount are required.
+
+```json
+{
+  "contract_id": "DEMO-101",
+  "contract_description": "Office chairs",
+  "contract_amount": 500000,
+  "agency": "Demo agency",
+  "procurement_type": "public_bidding",
+  "market_price": 410000,
+  "bidders": []
+}
+```
+
+Optional fields include source, svp_category and hope_approval_proof. Bidders can include name, address, directors, nfcc, pcab_license and documents with philgeps_reg, business_permit and bid_security. Results include legal, price, bid and document findings, citations, risk score, review draft and alerts.
+
+- `POST /api/crawl` accepts an optional agency query string and persists each matching notice.
+- `GET /api/analyses` accepts q, agency, min_risk, max_risk, alerted_only and limit.
+- `GET /api/analyses/{id}` returns the stored analysis by numeric ID.
+- `GET /api/stats` returns analyzed records, flagged analyses, unresolved alerts and compliance rate.
+- `GET /api/analytics/cohorts` accepts min_date, max_date, min_risk and limit.
+- `GET /api/alerts` accepts status, severity, contract_id, limit and offset.
+- `PATCH /api/alerts/{id}` resolves an alert. Include resolution_notes, false_positive and fp_category as needed.
+- `WebSocket /ws/alerts` publishes dashboard:updates envelopes after high-risk writes. Prefer same-origin authentication over a token in the query string.
+
+### A2A and MCP
+
+GET /a2a/card describes the agent. POST /a2a/jsonrpc accepts JSON-RPC 2.0 requests.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"data":{"skill":"legal_check","params":{"contract_amount":500000}}}]}}}
+```
+
+Use `tasks/get`, `tasks/list` and `tasks/subscribe` to inspect tasks. GET /a2a/tasks/{id} returns one task. GET /a2a/tasks/{id}:subscribe sends the final snapshot as an SSE event. Execution is synchronous. Returned tasks are terminal, so cancellation via tasks/cancel or POST /a2a/tasks/{id}:cancel reports a conflict. Push notifications and message/stream are unsupported.
+
+MCP clients can launch the binary with the `mcp:stdio` argument, or send JSON-RPC via POST /mcp. Use initialize, tools/list and tools/call. The local stdio process runs with the application's database privileges. The analyze_procurement tool saves only if save_to_db is true. send_alert supports console delivery only.
+
+## Laravel Rust starter and documentation
+
+ProcuGents uses Laravel’s standard Rust entry point, with shadcn components for its React/Inertia interface. To inspect a clean starter separately, use the [official Laravel CLI](https://laravel.com/rust/docs/installation) and run `laravel new reference-app --rust` outside this repository.
+
+The starter’s `AGENTS.md` and `.agents/skills/` guide work on the project. To locate the docs for the Laravel Rust version installed by Cargo, run:
+
+```sh
+node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
+```
+
 
 ## Verification
 
-From the repository root, run `cargo fmt --check`, `cargo test --locked`, `npm run types:check` and `npm run build`. With a running test instance, set `APP_URL` and run the following commands. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.
+From the repository root, run `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm run check`, `npm run types:check` and `npm run build`.
+
+`tests/api.mjs` exercises the HTTP API with PostgreSQL. `tests/e2e/` contains Playwright end-to-end tests for browser flows such as navigation, filters, alert resolution and the live connection. The browser tests mock dashboard data and use the running app’s WebSocket.
+
+With a running test instance, set `APP_URL` and run the commands below. Use a disposable database, demo mode and no external service credentials. The smoke test performs writes.
 
 ```sh
 node tests/api.mjs
@@ -63,4 +125,4 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Set `CHROMIUM_PATH` to use an installed Chromium. Browser tests mock dashboard data and connect to the real WebSocket. The API smoke suite uses the real database.
+Set `CHROMIUM_PATH` to use an installed Chromium.

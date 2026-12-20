@@ -246,7 +246,7 @@ pub fn routes(r: &mut laravel::prelude::Router) {
             laravel::abort(404)
         }
     });
-    r.get("/docs", async || include_str!("../API.md"));
+    r.get("/docs", async || include_str!("../README.md"));
 }
 
 /// Serve MCP JSON-RPC over standard input and output.

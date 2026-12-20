@@ -1,74 +1,74 @@
 [
-  {
-    "notice_id": "NBCC-2024-0123",
-    "title": "Supply and Delivery of Office Chairs (Ergonomic)",
-    "agency": "Department of Education - Central Office",
-    "abc_amount": 500000.0,
-    "contract_amount": 485000.0,
-    "procurement_method": "Shopping",
-    "status": " Awarded",
-    "awardee": "Office Supplies Philippines Inc.",
-    "date_posted": "2024-03-15",
-    "date_award": "2024-04-01"
-  },
-  {
-    "notice_id": "NBCC-2024-0456",
-    "title": "IT Equipment - Laptops and Tablets",
-    "agency": "DICT - National Computer Center",
-    "abc_amount": 1500000.0,
-    "contract_amount": 1425000.0,
-    "procurement_method": "Public Bidding",
-    "status": " Awarded",
-    "awardee": "Tech Solutions Corp",
-    "date_posted": "2024-02-20",
-    "date_award": "2024-03-25"
-  },
-  {
-    "notice_id": "NP-2024-0789",
-    "title": "Medical Supplies - Emergency COVID Response",
-    "agency": "Department of Health",
-    "abc_amount": 2500000.0,
-    "contract_amount": 2350000.0,
-    "procurement_method": "Negotiated Procurement",
-    "status": " Awarded",
-    "awardee": "MedSupply Inc.",
-    "date_posted": "2024-01-10",
-    "date_award": "2024-02-05"
-  },
-  {
-    "notice_id": "NBCC-2024-0321",
-    "title": "Office Supplies and Materials",
-    "agency": "Civil Service Commission",
-    "abc_amount": 75000.0,
-    "contract_amount": 72000.0,
-    "procurement_method": "Direct Contracting",
-    "status": " Awarded",
-    "awardee": "Premier Office Supplies",
-    "date_posted": "2024-04-01",
-    "date_award": "2024-04-15"
-  },
-  {
-    "notice_id": "IB-2024-0089",
-    "title": "Construction of Regional Office Building",
-    "agency": "Department of Public Works and Highways",
-    "abc_amount": 50000000.0,
-    "contract_amount": 48500000.0,
-    "procurement_method": "Public Bidding",
-    "status": " Awarded",
-    "awardee": "Mega Construction Corp",
-    "date_posted": "2024-01-05",
-    "date_award": "2024-03-01"
-  },
-  {
-    "notice_id": "NBCC-2024-0156",
-    "title": "Office Supplies - Paper, Pens, Folders",
-    "agency": "Department of Education",
-    "abc_amount": 250000.0,
-    "contract_amount": 245000.0,
-    "procurement_method": "Shopping",
-    "status": " Awarded",
-    "awardee": "Premier Office Supplies",
-    "date_posted": "2024-03-01",
-    "date_award": "2024-03-15"
-  }
+    {
+        "notice_id": "NBCC-2024-0123",
+        "title": "Supply and Delivery of Office Chairs (Ergonomic)",
+        "agency": "Department of Education - Central Office",
+        "abc_amount": 500000.0,
+        "contract_amount": 485000.0,
+        "procurement_method": "Shopping",
+        "status": " Awarded",
+        "awardee": "Office Supplies Philippines Inc.",
+        "date_posted": "2024-03-15",
+        "date_award": "2024-04-01"
+    },
+    {
+        "notice_id": "NBCC-2024-0456",
+        "title": "IT Equipment - Laptops and Tablets",
+        "agency": "DICT - National Computer Center",
+        "abc_amount": 1500000.0,
+        "contract_amount": 1425000.0,
+        "procurement_method": "Public Bidding",
+        "status": " Awarded",
+        "awardee": "Tech Solutions Corp",
+        "date_posted": "2024-02-20",
+        "date_award": "2024-03-25"
+    },
+    {
+        "notice_id": "NP-2024-0789",
+        "title": "Medical Supplies - Emergency COVID Response",
+        "agency": "Department of Health",
+        "abc_amount": 2500000.0,
+        "contract_amount": 2350000.0,
+        "procurement_method": "Negotiated Procurement",
+        "status": " Awarded",
+        "awardee": "MedSupply Inc.",
+        "date_posted": "2024-01-10",
+        "date_award": "2024-02-05"
+    },
+    {
+        "notice_id": "NBCC-2024-0321",
+        "title": "Office Supplies and Materials",
+        "agency": "Civil Service Commission",
+        "abc_amount": 75000.0,
+        "contract_amount": 72000.0,
+        "procurement_method": "Direct Contracting",
+        "status": " Awarded",
+        "awardee": "Premier Office Supplies",
+        "date_posted": "2024-04-01",
+        "date_award": "2024-04-15"
+    },
+    {
+        "notice_id": "IB-2024-0089",
+        "title": "Construction of Regional Office Building",
+        "agency": "Department of Public Works and Highways",
+        "abc_amount": 50000000.0,
+        "contract_amount": 48500000.0,
+        "procurement_method": "Public Bidding",
+        "status": " Awarded",
+        "awardee": "Mega Construction Corp",
+        "date_posted": "2024-01-05",
+        "date_award": "2024-03-01"
+    },
+    {
+        "notice_id": "NBCC-2024-0156",
+        "title": "Office Supplies - Paper, Pens, Folders",
+        "agency": "Department of Education",
+        "abc_amount": 250000.0,
+        "contract_amount": 245000.0,
+        "procurement_method": "Shopping",
+        "status": " Awarded",
+        "awardee": "Premier Office Supplies",
+        "date_posted": "2024-03-01",
+        "date_award": "2024-03-15"
+    }
 ]

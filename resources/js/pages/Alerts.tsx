@@ -143,7 +143,7 @@ export default function AlertsPage() {
             setResolveOpen(false);
             setResolveTarget(null);
             void fetchAlerts();
-        } catch (error) {
+        } catch {
             setResolveError('Unable to save this resolution. Try again.');
         } finally {
             setResolving(false);

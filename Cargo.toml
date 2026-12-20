@@ -12,14 +12,14 @@ laravel-rust = { version = "=0.4.0", features = ["database-postgres"] }
 axum = { version = "0.8", features = ["ws"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = {version = "1", features = ["full"]}
-reqwest = {version = "0.13", default-features = false, features = ["rustls-no-provider","json"]}
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
 
 regex = "1"
-uuid = {version="1", features=["v4"]}
-redis = {version="1.7", default-features=false, features=["tokio-comp"]}
+uuid = { version = "1", features = ["v4"] }
+redis = { version = "1.7", default-features = false, features = ["tokio-comp"] }
 base64 = "0.22"
-time = {version="0.3", features=["formatting"]}
+time = { version = "0.3", features = ["formatting"] }
 
 [profile.dev]
 debug = 0

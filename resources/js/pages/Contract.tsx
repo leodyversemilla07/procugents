@@ -103,8 +103,8 @@ function keyValue(_label: string, value: unknown): string {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (Array.isArray(value)) return value.length ? value.join(', ') : '—';
-    if (typeof value === 'object') return JSON.stringify(value);
-    return String(value);
+    if (typeof value === 'string') return value;
+    return JSON.stringify(value) ?? '—';
 }
 
 export default function ContractDetailPage({ id }: { id: string }) {
@@ -322,7 +322,9 @@ export default function ContractDetailPage({ id }: { id: string }) {
                                 <CheckCircle2 className="h-4 w-4 text-green-500" />
                                 <AlertTitle className="text-green-500">Compliant</AlertTitle>
                                 <AlertDescription>
-                                    {String(contract.legal_findings.required_process ?? '')}
+                                    {typeof contract.legal_findings.required_process === 'string'
+                                        ? contract.legal_findings.required_process
+                                        : ''}
                                 </AlertDescription>
                             </Alert>
                         )}
