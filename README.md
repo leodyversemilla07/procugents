@@ -4,21 +4,21 @@ ProcuGents screens Philippine public procurement records for potential issues an
 
 The application lives in `backend/`. Laravel Rust 0.4 serves the API and React pages with Inertia. The UI uses the [shadcn Rust React starter kit](https://github.com/shadcn/laravel-starter-kits/tree/ff806c1227229620d05c49fb63c3acfd1004e1c9/rust-react). PostgreSQL stores analyses, agencies and alerts. Redis is an optional market price cache. A single Rust process runs the analysis pipeline, scheduled scans, WebSocket updates and agent endpoints.
 
-## Run with Docker Compose
+## Run locally
 
-From a fresh checkout, create a private environment file once. Keep your existing key when upgrading.
+Install Rust 1.99 or newer, a C toolchain, CMake, OpenSSL, Node 24.11 or newer, npm and PostgreSQL 15. Start PostgreSQL with your system's service manager. Redis is optional.
+
+From the repository root, create a private configuration file and a database for a fresh installation. Skip the database creation step if you already have one.
 
 ```sh
 umask 077
 test -f .env || sed "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env.example > .env
-docker compose up --build
+createdb -h 127.0.0.1 -U postgres redflag_agents
 ```
 
-Open [the dashboard](http://localhost:8000). Compose binds to loopback, starts PostgreSQL and Redis, and runs pending migrations before serving requests. The initial scan uses six sample notices. It writes demo rows and can trigger alerts. Use a separate database for demos.
+Set `DATABASE_URL` in `.env` to match your PostgreSQL credentials. The account must be able to create tables in the database. Keep your existing `APP_KEY` when upgrading. Leave `REDIS_URL` empty to skip caching, or set it to the address of a running Redis service, such as `redis://127.0.0.1:6379`.
 
-## Run from source
-
-Use Rust 1.99 or newer, a C toolchain, CMake, Node 24.11 or newer, npm and PostgreSQL 15. Create the database named in `.env` first. Set `DATABASE_URL` and `APP_URL` for your environment. Export the file so the server, integrations and tests see the same settings. Only source a trusted, shell-compatible file.
+Export your trusted, shell-compatible configuration, build the application and run pending migrations.
 
 ```sh
 set -a
@@ -32,12 +32,14 @@ target/debug/procugents migrate --force
 target/debug/procugents
 ```
 
+Open [the dashboard](http://localhost:8000). The initial scan uses six sample notices and saves demo analyses and alerts. Use a separate database for demos.
+
 For development, use `npm run dev` after migration to start Vite and the Rust process. The executable needs `public/build` and `resources/views` relative to its working directory. Set `LISTEN_ADDR` to change the default bind address of 127.0.0.1:8000.
 
 ## Upgrading from the Python and Next.js version
 
 1. Stop writes and back up PostgreSQL. On the old release, finish Alembic migrations through revision `311a544d848f`. Test the upgrade with a restored copy first.
-2. Keep the existing database and Compose project name to reuse the `postgres_data` volume. Review the new `.env.example`. Compose uses `POSTGRES_PASSWORD` for its bundled database. Use a URL-safe password or supply an appropriately encoded connection URL.
+2. Set `DATABASE_URL` to the existing PostgreSQL database or a restored backup. Check the database name and credentials before running migrations.
 3. Run the new Rust migration once. It creates missing objects and retains existing rows and the Alembic revision table. It expects the original lowercase status enum and JSONB columns. It does not import SQLite files.
 4. Compare counts, open an existing analysis and check resolution history before switching traffic. Stop the old API and dashboard. The new UI and API share one origin and port.
 5. To roll back, stop the new application and restore the pre-upgrade backup with the previous release at `0cd5577`. Reconcile any new writes before restoring.

@@ -10,7 +10,6 @@
 *.toml      text eol=lf
 *.lock      text eol=lf
 *.sh        text eol=lf
-Dockerfile  text eol=lf
 
 # Binary / generated — keep as-is.
 *.db        binary
