@@ -1,3 +1,5 @@
+pub mod services;
+
 use laravel::config::{Config, Env};
 
 pub struct CrawlInterval(pub Option<u32>);

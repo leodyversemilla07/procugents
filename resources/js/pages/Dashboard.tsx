@@ -29,6 +29,31 @@ interface Stats {
     compliance_rate: number;
 }
 
+interface FeedCoverage {
+    rows_listed: number;
+    notices_loaded: number;
+    rows_unreadable: number;
+    details_not_requested: number;
+}
+
+interface CrawlResult {
+    demo: boolean;
+    total_analyzed: number;
+    total_anomalies: number;
+    coverage: {
+        open_opportunities: FeedCoverage | null;
+        recent_awards: FeedCoverage | null;
+    } | null;
+}
+
+function describeFeed(label: string, feed: FeedCoverage | null): string {
+    if (!feed) return `${label}: listing unavailable`;
+    const details = [`${feed.notices_loaded}/${feed.rows_listed} loaded`];
+    if (feed.rows_unreadable > 0) details.push(`${feed.rows_unreadable} unreadable`);
+    if (feed.details_not_requested > 0) details.push(`${feed.details_not_requested} beyond the detail limit`);
+    return `${label}: ${details.join(', ')}`;
+}
+
 interface AnalysisListItem {
     id: number;
     contract_id: string;
@@ -228,11 +253,24 @@ export default function Dashboard({ demo }: { demo: boolean }) {
         setCrawlStatus(demo ? 'Scanning sample notices…' : 'Scanning PhilGEPS for anomalies...');
         try {
             const res = await fetch('/api/crawl', { method: 'POST' });
+            if (res.status === 502) {
+                setCrawlStatus('Scan failed: no usable PhilGEPS notices were received. Try again later.');
+                return;
+            }
             if (!res.ok) throw new Error(`Crawl failed: ${res.status}`);
-            const data = await res.json();
-            setCrawlStatus(
-                `Analyzed ${data.total_analyzed} ${data.demo ? 'demo ' : ''}contracts — found ${data.total_anomalies} anomalies`,
-            );
+            const data: CrawlResult = await res.json();
+            const summary = [
+                `Analyzed ${data.total_analyzed} ${data.demo ? 'demo ' : ''}notices — found ${data.total_anomalies} anomalies.`,
+            ];
+            if (data.coverage) {
+                const { open_opportunities: open, recent_awards: awards } = data.coverage;
+                const partial = [open, awards].some((feed) => !feed || feed.notices_loaded < feed.rows_listed);
+                const scope = partial ? 'Partial PhilGEPS scan (first pages)' : 'PhilGEPS first pages';
+                summary.push(
+                    `${scope} — ${describeFeed('Open opportunities', open)}; ${describeFeed('Recent awards', awards)}.`,
+                );
+            }
+            setCrawlStatus(summary.join(' '));
             try {
                 const [statsData, analysesData] = await Promise.all([fetchStatsData(), fetchAnalysesData(filters)]);
                 setDataError(false);
@@ -243,9 +281,10 @@ export default function Dashboard({ demo }: { demo: boolean }) {
                 console.error('Failed to refresh dashboard after crawl', error);
             }
         } catch {
-            setCrawlStatus('Scan failed - check backend is running');
+            setCrawlStatus('Could not finish the scan. Try again later.');
+        } finally {
+            setCrawling(false);
         }
-        setCrawling(false);
     };
 
     const applyFilters = () => {
@@ -374,7 +413,9 @@ export default function Dashboard({ demo }: { demo: boolean }) {
                                 </span>
                             )}
                         </Button>
-                        {crawlStatus && <span className="text-sm text-muted-foreground">{crawlStatus}</span>}
+                        <span role="status" className={cn('text-sm text-muted-foreground', !crawlStatus && 'sr-only')}>
+                            {crawlStatus}
+                        </span>
                         {/* Live status indicator for the WebSocket */}
                         <span
                             className={

@@ -10,15 +10,9 @@ pub static EVENTS: LazyLock<broadcast::Sender<String>> =
     LazyLock::new(|| broadcast::channel(256).0);
 
 pub async fn analyze(c: Contract) -> Result<Value> {
-    let notice = if sources::live() {
-        sources::notices()
-            .await
-            .ok()
-            .and_then(|rows| rows.into_iter().find(|r| r["notice_id"] == c.contract_id))
-    } else {
-        sources::fixture(&c.contract_id)
-    }
-    .unwrap_or_else(|| json!({"source":"unavailable"}));
+    let notice = sources::notice(&c.contract_id)
+        .await
+        .unwrap_or_else(|| json!({"source":"unavailable"}));
     run(c, notice).await
 }
 
@@ -70,7 +64,7 @@ pub async fn evaluate(c: Contract, notice: Value, save: bool) -> Result<Value> {
 }
 
 pub async fn scan(agency: Option<String>) -> Result<Value> {
-    let notices = sources::notices().await?;
+    let (notices, coverage) = sources::notice_batch().await?;
     let mut results = vec![];
     let mut anomalies = 0;
     let filter = agency.unwrap_or_default().to_lowercase();
@@ -86,7 +80,11 @@ pub async fn scan(agency: Option<String>) -> Result<Value> {
             continue;
         };
         let c = Contract {
-            contract_id: n["notice_id"].as_str().unwrap_or_default().into(),
+            contract_id: n["contract_id"]
+                .as_str()
+                .or_else(|| n["notice_id"].as_str())
+                .unwrap_or_default()
+                .into(),
             contract_description: n["title"].as_str().unwrap_or_default().into(),
             contract_amount: amount,
             agency: agency.into(),
@@ -104,7 +102,11 @@ pub async fn scan(agency: Option<String>) -> Result<Value> {
         anomalies += result["anomalies"].as_array().map_or(0, Vec::len);
         results.push(result);
     }
-    Ok(
-        json!({"demo":!sources::live(),"total_analyzed":results.len(),"total_anomalies":anomalies,"results":results}),
-    )
+    Ok(json!({
+        "demo": coverage.is_none(),
+        "total_analyzed": results.len(),
+        "total_anomalies": anomalies,
+        "coverage": coverage,
+        "results": results,
+    }))
 }
