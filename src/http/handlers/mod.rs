@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod ai;
 pub mod alerts;
 pub mod alerts_socket;
 pub mod analyses;

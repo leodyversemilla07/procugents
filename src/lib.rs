@@ -1,4 +1,5 @@
 #![recursion_limit = "256"]
+mod ai;
 mod analysis;
 mod app;
 mod config;

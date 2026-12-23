@@ -1,7 +1,7 @@
 use laravel::prelude::{Json, Router};
 use serde_json::json;
 
-use crate::http::handlers::{alerts, analyses, cohorts, crawls, stats};
+use crate::http::handlers::{ai, alerts, analyses, cohorts, crawls, stats};
 
 pub fn routes(api: &mut Router) {
     api.get("/health", async || Json(json!({"status":"ok"})));
@@ -13,4 +13,5 @@ pub fn routes(api: &mut Router) {
     api.get("/analytics/cohorts", cohorts::index);
     api.post("/analyze", analyses::store);
     api.post("/crawl", crawls::store);
+    api.post("/ai/analyze", ai::analyze);
 }
